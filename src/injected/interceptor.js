@@ -14,6 +14,20 @@
   const { PROTOCOL } = NS;
   const pipeline = NS.createPipeline(NS.createDefaultConfig());
 
+  // Extrai viewerId automaticamente do cookie twid (evita ocultar tweets do próprio usuário)
+  try {
+    if (typeof document !== "undefined" && document.cookie) {
+      const m = document.cookie.match(/(?:^|;\s*)twid=([^;]+)/);
+      if (m) {
+        const decoded = decodeURIComponent(m[1]);
+        const idMatch = decoded.match(/u=(\d+)/);
+        if (idMatch) pipeline.setViewerId(idMatch[1]);
+      }
+    }
+  } catch (_) {
+    // fail-open
+  }
+
   // Estado para decisões pendentes de 2º grau (lookup assíncrono)
   const pendingByUser = new Map(); // userId -> Array<decisionEvent>
   const harvestedThrottleBuffer = [];
@@ -58,7 +72,8 @@
     const waiting = pendingByUser.get(key) || [];
     pendingByUser.delete(key);
 
-    if (result && typeof result.mutualCount === "number") {
+    // Nunca envenena o cache de 7 dias quando o lookup falhou por erro de rede/429/403/no_query_id
+    if (result && !result.error && typeof result.mutualCount === "number") {
       queueGraphEdges([
         {
           userId: key,
@@ -148,10 +163,15 @@
     let filteredCount = 0;
     const decisions = [];
 
+    const pendingToEnqueue = [];
+
     const evaluateItemContent = (itemContent, isFocal) => {
       const parsed = NS.extractNormalizedTweet(itemContent);
       if (!parsed) return null;
-      const decision = pipeline.evaluateTweet(parsed, { isFocal });
+      const decision = pipeline.evaluateTweet(parsed, {
+        isFocal,
+        canActiveLookup: typeof lookupQueue.canLookup === "function" ? lookupQueue.canLookup() : false,
+      });
       if (decision.action === "hide" || decision.action === "pending") {
         const ev = buildDecisionPayload(parsed, decision);
         decisions.push(ev);
@@ -162,7 +182,7 @@
             pendingByUser.set(uid, []);
           }
           pendingByUser.get(uid).push(ev);
-          lookupQueue.enqueue(uid, decision.targetAuthor?.screenName || "");
+          pendingToEnqueue.push({ uid, screenName: decision.targetAuthor?.screenName || "" });
         }
 
         return { parsed, decision, ev };
@@ -250,6 +270,12 @@
     if (decisions.length > 0) {
       for (const ev of decisions) {
         postToBridge(PROTOCOL.TO_BRIDGE.TWEET_DECISION, ev);
+      }
+    }
+    // Enfileira lookups somente depois de emitir as decisões iniciais "pending" (evita race)
+    if (pendingToEnqueue.length > 0) {
+      for (const item of pendingToEnqueue) {
+        lookupQueue.enqueue(item.uid, item.screenName);
       }
     }
     if (filteredCount > 0) {
@@ -347,7 +373,7 @@
         url = typeof input === "string" ? input : input?.url || "";
         method = String(init.method || (typeof input !== "string" ? input?.method : "") || "GET");
         headers = init.headers || (typeof input !== "string" ? input?.headers : null);
-        if (url && url.includes("/i/api/graphql/")) {
+        if (url && url.includes("/graphql/")) {
           lookupQueue.captureRequestMeta(url, headers, method);
         }
       } catch (_) {
@@ -470,7 +496,7 @@
     XHRProto.send = function (...args) {
       try {
         const meta = xhrMeta.get(this);
-        if (meta && meta.url && meta.url.includes("/i/api/graphql/")) {
+        if (meta && meta.url && meta.url.includes("/graphql/")) {
           lookupQueue.captureRequestMeta(meta.url, meta.headers, meta.method);
         }
       } catch (_) {
@@ -489,7 +515,7 @@
             return original;
           }
           const meta = xhrMeta.get(this);
-          if (!meta || !meta.url || !meta.url.includes("/i/api/graphql/")) {
+          if (!meta || !meta.url || !meta.url.includes("/graphql/")) {
             return original;
           }
           try {
@@ -518,7 +544,7 @@
             return original;
           }
           const meta = xhrMeta.get(this);
-          if (!meta || !meta.url || !meta.url.includes("/i/api/graphql/")) {
+          if (!meta || !meta.url || !meta.url.includes("/graphql/")) {
             return original;
           }
           try {

@@ -19,7 +19,7 @@
     "UserByRestId",
   ]);
 
-  const GRAPHQL_ENDPOINT_RE = /\/i\/api\/graphql\/([^/?]+)\/([^/?#]+)/i;
+  const GRAPHQL_ENDPOINT_RE = /(?:\/i\/api)?\/graphql\/([^/?]+)\/([^/?#]+)/i;
 
   function detectEndpoint(url) {
     if (typeof url !== "string" || !url) return null;

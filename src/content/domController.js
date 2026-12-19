@@ -4,7 +4,10 @@
 
   const decisionsByTweetId = new Map(); // tweetId -> decision
   const revealedTweetIds = new Set();
-  let currentConfig = NS.createDefaultConfig();
+  let currentConfig =
+    NS.bridge && typeof NS.bridge.getConfig === "function"
+      ? NS.sanitizeConfig(NS.bridge.getConfig())
+      : NS.createDefaultConfig();
   let observer = null;
   let toastEl = null;
   let toastTimer = null;
@@ -51,6 +54,15 @@
 
   function extractTweetIdFromArticle(article) {
     if (!article) return null;
+    // Prioriza o timestamp do tweet principal (evita pegar ID do tweet citado dentro de card de QT)
+    const timeLinks = article.querySelectorAll('a[href*="/status/"] time');
+    for (const timeEl of timeLinks) {
+      const a = timeEl.closest('a[href*="/status/"]');
+      if (!a) continue;
+      const href = a.getAttribute("href") || "";
+      const m = href.match(/\/status\/(\d+)/);
+      if (m) return m[1];
+    }
     const links = article.querySelectorAll('a[href*="/status/"]');
     for (const a of links) {
       const href = a.getAttribute("href") || "";
@@ -205,7 +217,11 @@
     bar.appendChild(actions);
 
     removeDebugBar(container);
-    container.insertBefore(bar, article);
+    if (article.parentNode === container) {
+      container.insertBefore(bar, article);
+    } else {
+      container.insertBefore(bar, container.firstChild);
+    }
   }
 
   function applyDecisionToArticle(article, tweetId, decision) {
@@ -242,7 +258,8 @@
         return;
       }
 
-      if (currentConfig.debugMode && container) {
+      const isDebug = Boolean(currentConfig.debugMode || decision.debugMode);
+      if (isDebug && container) {
         if (revealedTweetIds.has(tweetId)) {
           article.removeAttribute("data-xbf-hidden");
         } else {
@@ -266,7 +283,7 @@
     }
     const bars = document.querySelectorAll(`.xbf-debug-bar[data-xbf-author="${CSS.escape(clean)}"]`);
     for (const bar of bars) {
-      const container = bar.parentElement;
+      const container = bar.closest('[data-testid="cellInnerDiv"]') || bar.parentElement;
       const article = container?.querySelector('article[data-testid="tweet"]');
       if (article) {
         article.removeAttribute("data-xbf-hidden");

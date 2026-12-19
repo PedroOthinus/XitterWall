@@ -293,6 +293,18 @@
       };
     }
 
+    function canLookup() {
+      const now = Date.now();
+      pruneWindow(now);
+      return Boolean(
+        followersYouKnowQueryId &&
+          !pausedForSession &&
+          cooldownUntil <= now &&
+          requestTimestamps.length < cfg.maxPerWindow &&
+          queue.length < cfg.maxQueueSize
+      );
+    }
+
     function resetCooldown() {
       failureStreak = 0;
       cooldownUntil = 0;
@@ -303,6 +315,7 @@
     return {
       captureRequestMeta,
       enqueue,
+      canLookup,
       getStatus,
       resetCooldown,
     };

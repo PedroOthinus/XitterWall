@@ -101,7 +101,7 @@
       return entry;
     }
 
-    function evaluateAuthorTrust(author, socialContext, isMainAuthor) {
+    function evaluateAuthorTrust(author, socialContext, isMainAuthor, canActiveLookup = true) {
       if (!author) {
         return { state: "UNTRUSTED", reason: "Autor desconhecido" };
       }
@@ -166,8 +166,8 @@
         };
       }
 
-      // Cache miss: consulta assíncrona se ativa e tivermos userId
-      if (config.enableActiveLookup && userId) {
+      // Cache miss: consulta assíncrona se ativa, disponível e tivermos userId
+      if (config.enableActiveLookup && canActiveLookup !== false && userId) {
         return {
           state: "PENDING",
           userId,
@@ -269,7 +269,12 @@
       const evaluations = [];
 
       for (const target of targets) {
-        const trust = evaluateAuthorTrust(target.author, tweet?.socialContext, target.isMain);
+        const trust = evaluateAuthorTrust(
+          target.author,
+          tweet?.socialContext,
+          target.isMain,
+          options.canActiveLookup
+        );
         evaluations.push({ target, trust });
 
         // Se qualquer autor-alvo for UNTRUSTED, já oculta sem gastar lookup no outro!

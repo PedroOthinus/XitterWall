@@ -285,6 +285,9 @@
     const makeCell = (id, handle, text) => {
       const cell = document.createElement("div");
       cell.setAttribute("data-testid", "cellInnerDiv");
+      // Simula aninhamento real do X (cellInnerDiv > div > div > article)
+      const wrap1 = document.createElement("div");
+      const wrap2 = document.createElement("div");
       const article = document.createElement("article");
       article.setAttribute("data-testid", "tweet");
       article.style.padding = "14px";
@@ -296,7 +299,9 @@
       p.textContent = text;
       article.appendChild(link);
       article.appendChild(p);
-      cell.appendChild(article);
+      wrap2.appendChild(article);
+      wrap1.appendChild(wrap2);
+      cell.appendChild(wrap1);
       return cell;
     };
 
@@ -652,6 +657,33 @@
     assertEqual(doc.getElementById("flagged-error").hidden, false, "Erro inline deve aparecer para ReDoS");
 
     iframe.remove();
+  });
+
+  // =========================================================================
+  // 14. Regressões pré-E2E: api.x.com/graphql e canLookup()
+  // =========================================================================
+  await test("Parser & LookupQueue: detecta api.x.com/graphql e canLookup() evita pending falso", () => {
+    const ep1 = NS.detectEndpoint("https://api.x.com/graphql/xyz999/HomeTimeline?variables=%7B%7D");
+    assert(ep1 && ep1.operationName === "HomeTimeline" && ep1.queryId === "xyz999", "api.x.com/graphql deve ser detectado");
+
+    const ep2 = NS.detectEndpoint("https://x.com/i/api/graphql/abc123/SearchTimeline");
+    assert(ep2 && ep2.operationName === "SearchTimeline" && ep2.queryId === "abc123", "/i/api/graphql deve ser detectado");
+
+    const q = NS.createLookupQueue({ minIntervalMs: 10, jitterMs: 0 });
+    assertEqual(q.canLookup(), false, "Sem queryId, canLookup() deve ser false");
+
+    const cfg = NS.createDefaultConfig();
+    cfg.enableActiveLookup = true;
+    const pipe = NS.createPipeline(cfg);
+    const dec = pipe.evaluateTweet(
+      {
+        tweetId: "reg1",
+        text: "Voce nao vai acreditar nisso!",
+        author: { userId: "99999", screenName: "estranho_novo", following: false },
+      },
+      { canActiveLookup: false }
+    );
+    assertEqual(dec.action, "hide", "Quando canActiveLookup=false, deve finalizar como hide sincronamente");
   });
 
   // =========================================================================
