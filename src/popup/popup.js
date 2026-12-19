@@ -13,6 +13,7 @@
   } = NS;
 
   const ext = getExtApi();
+  const REQUIRED_ORIGINS = ["https://x.com/*", "https://twitter.com/*"];
   let state = {
     config: createDefaultConfig(),
     stats: { totalFiltered: 0 },
@@ -69,9 +70,22 @@
 
   async function checkHostPermissions() {
     const banner = el("perm-banner");
-    if (!banner || !ext?.permissions?.contains) return;
+    if (!banner) return;
+    if (!ext?.permissions?.contains) {
+      banner.hidden = true;
+      return;
+    }
     try {
-      const granted = await ext.permissions.contains({ origins: ["https://x.com/*"] });
+      const granted = await new Promise((resolve) => {
+        try {
+          const res = ext.permissions.contains({ origins: REQUIRED_ORIGINS }, (ok) => resolve(ok));
+          if (res && typeof res.then === "function") {
+            res.then(resolve).catch(() => resolve(true));
+          }
+        } catch (_) {
+          resolve(true);
+        }
+      });
       banner.hidden = Boolean(granted);
     } catch (_) {
       banner.hidden = true;
@@ -396,18 +410,36 @@
       });
     });
 
-    // Permissão Firefox MV3
-    el("btn-grant-perm").addEventListener("click", async () => {
-      if (!ext?.permissions?.request) return;
+    // Permissão Firefox MV3 (sem await antes para manter user gesture + window.close() evita Bug #1798454)
+    el("btn-grant-perm").addEventListener("click", () => {
+      if (!ext?.permissions?.request) {
+        el("perm-banner").hidden = true;
+        return;
+      }
       try {
-        const ok = await ext.permissions.request({
-          origins: ["https://x.com/*", "https://twitter.com/*"],
+        const res = ext.permissions.request({ origins: REQUIRED_ORIGINS }, (ok) => {
+          if (ok) el("perm-banner").hidden = true;
         });
-        if (ok) el("perm-banner").hidden = true;
+        if (res && typeof res.then === "function") {
+          res
+            .then((ok) => {
+              if (ok) el("perm-banner").hidden = true;
+            })
+            .catch(() => {});
+        }
       } catch (_) {
         // ignore
       }
+      if (typeof globalThis.browser !== "undefined") {
+        window.close();
+      }
     });
+
+    if (ext?.permissions?.onAdded?.addListener) {
+      ext.permissions.onAdded.addListener(() => {
+        checkHostPermissions();
+      });
+    }
 
     // Master & Debug
     el("toggle-enabled").addEventListener("change", (e) => {

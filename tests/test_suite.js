@@ -559,6 +559,38 @@
   });
 
   // =========================================================================
+  // 13. Popup CSS: [hidden] deve sempre sobrescrever .perm-banner { display: flex }
+  // =========================================================================
+  await test("Popup CSS: #perm-banner oculta corretamente com atributo hidden", async () => {
+    const iframe = document.createElement("iframe");
+    iframe.style.width = "390px";
+    iframe.style.height = "500px";
+    iframe.style.position = "absolute";
+    iframe.style.left = "-9999px";
+
+    await new Promise((resolve, reject) => {
+      iframe.onload = resolve;
+      iframe.onerror = () => reject(new Error("Falha ao carregar popup.html no iframe"));
+      iframe.src = "/src/popup/popup.html";
+      document.body.appendChild(iframe);
+    });
+
+    const doc = iframe.contentDocument;
+    const banner = doc.getElementById("perm-banner");
+    assert(banner !== null, "#perm-banner deve existir");
+
+    banner.hidden = true;
+    const hiddenDisplay = iframe.contentWindow.getComputedStyle(banner).display;
+    assertEqual(hiddenDisplay, "none", "#perm-banner[hidden] deve ter display: none");
+
+    banner.hidden = false;
+    const shownDisplay = iframe.contentWindow.getComputedStyle(banner).display;
+    assertEqual(shownDisplay, "flex", "#perm-banner visível deve ter display: flex");
+
+    iframe.remove();
+  });
+
+  // =========================================================================
   // Finalização e envio para o runner Python
   // =========================================================================
   const passed = results.filter((r) => r.ok).length;
