@@ -1,0 +1,296 @@
+(async () => {
+  "use strict";
+
+  const results = [];
+  const NS = window.__TEST_NS_SNAPSHOT__;
+
+  function test(name, fn) {
+    try {
+      const r = fn();
+      if (r && typeof r.then === "function") {
+        return r
+          .then(() => results.push({ name, ok: true }))
+          .catch((err) => results.push({ name, ok: false, error: err?.message || String(err) }));
+      }
+      results.push({ name, ok: true });
+    } catch (err) {
+      results.push({ name, ok: false, error: err?.message || String(err) });
+    }
+    return Promise.resolve();
+  }
+
+  function assert(cond, msg) {
+    if (!cond) throw new Error(msg || "Assertion failed");
+  }
+
+  function assertEqual(actual, expected, msg) {
+    if (actual !== expected) {
+      throw new Error(`${msg || "assertEqual"}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+    }
+  }
+
+  function wait(ms) {
+    return new Promise((r) => setTimeout(r, ms));
+  }
+
+  // Envia configuração ao interceptor via postMessage exatamente como o bridge.js faria
+  function sendBridgeMsg(type, payload) {
+    window.postMessage(
+      {
+        channel: NS.PROTOCOL.CHANNEL,
+        source: "bridge",
+        type,
+        payload,
+      },
+      window.location.origin
+    );
+  }
+
+  // =========================================================================
+  // 1. Stealth: globalThis.__XBF_NS__ removido pelo interceptor
+  // =========================================================================
+  await test("Stealth: globalThis.__XBF_NS__ foi limpo após bootstrap", () => {
+    assert(globalThis.__XBF_NS__ === undefined, "globalThis.__XBF_NS__ não deve vazar no MAIN world");
+  });
+
+  // =========================================================================
+  // 2. Normalizer
+  // =========================================================================
+  await test("Normalizer: acentos, NFKC, zero-width e homógrafos", () => {
+    const out = NS.normalizeText("𝐕𝐨𝐜𝐞\u200B na\u0303o vаi 𝐚𝐜𝐫𝐞𝐝𝐢𝐭𝐚𝐫!");
+    assert(out.plain.includes("voce"), `plain unexpected: ${out.plain}`);
+    assert(out.plain.includes("nao vai acreditar"), `plain unexpected: ${out.plain}`);
+  });
+
+  await test("Normalizer: leetspeak inteligente preserva 2026 e css3/mp3/v3", () => {
+    const n1 = NS.normalizeText("Lançamento em 2026 usando css3, mp3, es6 e v3");
+    assert(n1.deleet.includes("2026"), `2026 corrompido: ${n1.deleet}`);
+    assert(n1.deleet.includes("css3"), `css3 corrompido: ${n1.deleet}`);
+    assert(n1.deleet.includes("mp3"), `mp3 corrompido: ${n1.deleet}`);
+    assert(n1.deleet.includes("v3"), `v3 corrompido: ${n1.deleet}`);
+
+    const n2 = NS.normalizeText("h0m3m e mulh3r f3m1n1sm0 r4g3b41t @lph4");
+    assert(n2.deleet.includes("homem"), `homem falha: ${n2.deleet}`);
+    assert(n2.deleet.includes("mulher"), `mulher falha: ${n2.deleet}`);
+    assert(n2.deleet.includes("feminismo"), `feminismo falha: ${n2.deleet}`);
+    assert(n2.deleet.includes("ragebait"), `ragebait falha: ${n2.deleet}`);
+    assert(n2.deleet.includes("alpha"), `alpha falha: ${n2.deleet}`);
+  });
+
+  await test("Normalizer: stretch collapse reduz letras repetidas sem destruir rr/ss/ll", () => {
+    const n = NS.normalizeText("muuuulheeeer redpill carro pessoa");
+    assert(n.compact.includes("mulher"), `compact mulher: ${n.compact}`);
+    assert(n.compact.includes("redpill"), `compact redpill: ${n.compact}`);
+    assert(n.compact.includes("carro"), `compact carro: ${n.compact}`);
+    assert(n.compact.includes("pessoa"), `compact pessoa: ${n.compact}`);
+  });
+
+  // =========================================================================
+  // 3. Matcher
+  // =========================================================================
+  await test("Matcher: word boundary evita problema de Scunthorpe (bet != beterraba)", () => {
+    const compiled = NS.compileRuleSet(["bet", "casa de aposta*", "(homem|cara) + (pagar a conta|traiu)"]);
+    assert(!NS.findFirstMatch(compiled, NS.normalizeText("suco de beterraba")), "beterraba não deve casar bet");
+    assert(NS.findFirstMatch(compiled, NS.normalizeText("nova bet confiavel")), "bet deve casar");
+    assert(NS.findFirstMatch(compiled, NS.normalizeText("casa de apostas liberada")), "wildcard casa de aposta* deve casar");
+    assert(NS.findFirstMatch(compiled, NS.normalizeText("todo cara tem que pagar a conta")), "co-ocorrência deve casar");
+    assert(!NS.findFirstMatch(compiled, NS.normalizeText("o cara foi trabalhar")), "co-ocorrência parcial não deve casar");
+  });
+
+  await test("Matcher: validação regex e guarda anti-ReDoS", () => {
+    assert(NS.validateRule("/(tigrinho|fortune)/i").valid === true, "regex simples deve ser válida");
+    assert(NS.validateRule("/(a+)+$/").valid === false, "regex ReDoS aninhada deve ser rejeitada");
+    assert(NS.validateRule("/" + "a".repeat(260) + "/").valid === false, "regex >250 chars deve ser rejeitada");
+    assert(NS.validateRule("/[abc/").valid === false, "regex sintaxe inválida deve ser rejeitada");
+  });
+
+  // =========================================================================
+  // 4. Parser GraphQL URT 2025/2026
+  // =========================================================================
+  await test("Parser: socialContext PT-BR e EN", () => {
+    const pt = NS.parseSocialContext({
+      contextType: "Follow",
+      text: "Seguido por Alice e outros 3 que você segue",
+    });
+    assertEqual(pt.isFollowContext, true, "PT follow context");
+    assertEqual(pt.mutualCount, 4, "PT mutualCount (Alice + 3)");
+
+    const en = NS.parseSocialContext({
+      contextType: "Facepile",
+      text: "Followed by Bob, Carol, and 5 others",
+    });
+    assertEqual(en.isFollowContext, true, "EN follow context");
+    assertEqual(en.mutualCount, 7, "EN mutualCount (Bob + Carol + 5)");
+  });
+
+  await test("Parser: extrai relationship_perspectives, legacy, note_tweet, visibility wrapper e QT", () => {
+    const tl = window.__XBF_FIXTURES__.buildSampleTimeline();
+    const insts = NS.getTimelineInstructions(tl);
+    const entries = insts[0].entries;
+
+    const t2 = NS.extractNormalizedTweet(entries[1].content.itemContent);
+    assert(t2.text.includes("nao vai acreditar"), "TweetWithVisibilityResults unwrap falhou");
+    assert(!t2.text.includes("t.co/xyz123"), "t.co URL não removida");
+
+    const t4 = NS.extractNormalizedTweet(entries[3].content.itemContent);
+    assertEqual(t4.author.following, true, "amigo deveria ter following=true");
+    assert(t4.quote && t4.quote.author.following === false, "autor do QT deveria ter following=false");
+
+    const t6 = NS.extractNormalizedTweet(entries[5].content.itemContent);
+    assert(t6.text.includes("tigrinho"), "note_tweet longo deve ser extraído");
+
+    const t8 = NS.extractNormalizedTweet(entries[7].content.itemContent);
+    assertEqual(t8.author.following, true, "schema legacy following=true deve funcionar");
+  });
+
+  // =========================================================================
+  // 5. Pipeline em curto-circuito + benchmark (<1ms/tweet)
+  // =========================================================================
+  await test("Pipeline: decisões corretas para todos os cenários da fixture", () => {
+    const cfg = NS.createDefaultConfig();
+    cfg.enableActiveLookup = false; // modo síncrono determinístico no Checkpoint 1
+    cfg.interestWhitelist = ["linux", "programacao"];
+    const pipeline = NS.createPipeline(cfg);
+
+    const tl = window.__XBF_FIXTURES__.buildSampleTimeline();
+    const entries = NS.getTimelineInstructions(tl)[0].entries;
+    const decisions = entries
+      .filter((e) => !NS.isCursorEntry(e))
+      .map((e) => ({
+        id: e.entryId,
+        d: pipeline.evaluateTweet(NS.extractNormalizedTweet(e.content.itemContent)),
+      }));
+
+    const byId = Object.fromEntries(decisions.map((x) => [x.id, x.d]));
+    assertEqual(byId["tweet-1"].action, "allow", "tweet normal deve passar");
+    assertEqual(byId["tweet-2"].action, "hide", "clickbait de estranho deve ocultar");
+    assertEqual(byId["tweet-3"].action, "allow", "amigo 1º grau deve passar");
+    assertEqual(byId["tweet-4"].action, "hide", "amigo dando dunk em QT ragebait de estranho deve ocultar");
+    assertEqual(byId["tweet-5"].action, "allow", "socialContext com mutuals >= 1 deve passar");
+    assertEqual(byId["tweet-6"].action, "hide", "golpe tigrinho em note_tweet deve ocultar");
+    assertEqual(byId["tweet-7"].action, "allow", "beterraba não deve dar falso positivo");
+    assertEqual(byId["tweet-8"].action, "allow", "amigo em schema legacy deve passar");
+  });
+
+  await test("Pipeline: benchmark 1.000 tweets com média < 1ms/tweet", () => {
+    const cfg = NS.createDefaultConfig();
+    cfg.enableActiveLookup = false;
+    cfg.interestWhitelist = ["programacao", "linux", "games", "ciencia"];
+    const pipeline = NS.createPipeline(cfg);
+
+    const sampleTweets = [
+      {
+        tweetId: "b1",
+        text: "Hoje resolvi um bug chato no CSS3 com flexbox e grid, muito bom!",
+        author: { userId: "1", screenName: "dev", following: false },
+      },
+      {
+        tweetId: "b2",
+        text: "Voce nao vai acreditar nisso! Homem de alto valor falou sobre redpill e tigrinho!",
+        author: { userId: "2", screenName: "spam", following: false },
+      },
+      {
+        tweetId: "b3",
+        text: "Acabei de tomar café assistindo gameplay indie, que paz no domingo",
+        author: { userId: "3", screenName: "gamer", following: false },
+      },
+    ];
+
+    const t0 = performance.now();
+    for (let i = 0; i < 1000; i++) {
+      pipeline.evaluateTweet(sampleTweets[i % sampleTweets.length]);
+    }
+    const elapsed = performance.now() - t0;
+    const avg = elapsed / 1000;
+    console.log(`Benchmark 1000 tweets: ${elapsed.toFixed(2)}ms total (${avg.toFixed(4)}ms/tweet)`);
+    assert(avg < 1.0, `Média excedeu 1ms/tweet: ${avg.toFixed(4)}ms`);
+  });
+
+  // =========================================================================
+  // 6. Interceptação real de window.fetch e XMLHttpRequest
+  // =========================================================================
+  await test("Interceptor: patch de window.fetch remove entries bloqueados e preserva cursor", async () => {
+    const cfg = NS.createDefaultConfig();
+    cfg.enableActiveLookup = false;
+    cfg.debugMode = false;
+    sendBridgeMsg(NS.PROTOCOL.TO_MAIN.INIT, { config: cfg, snapshot: [] });
+    await wait(30);
+
+    const resp = await fetch("/i/api/graphql/fakeQid123/HomeTimeline");
+    const json = await resp.json();
+    const entries = json.data.home.home_timeline_urt.instructions[0].entries;
+    const ids = entries.map((e) => e.entryId);
+
+    assert(!ids.includes("tweet-2"), "tweet-2 deveria ter sido removido via fetch");
+    assert(!ids.includes("tweet-4"), "tweet-4 (QT dunk) deveria ter sido removido via fetch");
+    assert(!ids.includes("tweet-6"), "tweet-6 (note_tweet) deveria ter sido removido via fetch");
+    assert(ids.includes("tweet-1"), "tweet-1 deveria permanecer");
+    assert(ids.includes("tweet-3"), "tweet-3 (amigo) deveria permanecer");
+    assert(ids.includes("tweet-5"), "tweet-5 (socialContext) deveria permanecer");
+    assert(ids.includes("cursor-bottom-12345"), "cursor-bottom deve SEMPRE ser preservado");
+  });
+
+  await test("Interceptor: patch de XMLHttpRequest (responseText e response json)", async () => {
+    const cfg = NS.createDefaultConfig();
+    cfg.enableActiveLookup = false;
+    cfg.debugMode = false;
+    sendBridgeMsg(NS.PROTOCOL.TO_MAIN.CONFIG_UPDATE, { config: cfg });
+    await wait(20);
+
+    const textIds = await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("GET", "/i/api/graphql/fakeQid123/HomeTimeline");
+      xhr.onload = () => {
+        try {
+          const data = JSON.parse(xhr.responseText);
+          resolve(data.data.home.home_timeline_urt.instructions[0].entries.map((e) => e.entryId));
+        } catch (err) {
+          reject(err);
+        }
+      };
+      xhr.onerror = () => reject(new Error("XHR error"));
+      xhr.send();
+    });
+
+    assert(!textIds.includes("tweet-2"), "XHR responseText deveria remover tweet-2");
+    assert(textIds.includes("cursor-bottom-12345"), "XHR responseText deveria preservar cursor");
+
+    const jsonIds = await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("GET", "/i/api/graphql/fakeQid123/HomeTimeline");
+      xhr.responseType = "json";
+      xhr.onload = () => {
+        try {
+          resolve(xhr.response.data.home.home_timeline_urt.instructions[0].entries.map((e) => e.entryId));
+        } catch (err) {
+          reject(err);
+        }
+      };
+      xhr.onerror = () => reject(new Error("XHR json error"));
+      xhr.send();
+    });
+
+    assert(!jsonIds.includes("tweet-4"), "XHR responseType=json deveria remover tweet-4");
+    assert(jsonIds.includes("tweet-3"), "XHR responseType=json deveria manter tweet-3");
+    assert(jsonIds.includes("cursor-bottom-12345"), "XHR responseType=json deveria preservar cursor");
+  });
+
+  // =========================================================================
+  // Finalização e envio para o runner Python
+  // =========================================================================
+  const passed = results.filter((r) => r.ok).length;
+  const failed = results.filter((r) => !r.ok).length;
+  const summary = { passed, failed, total: results.length, results };
+
+  document.getElementById("results").textContent = JSON.stringify(summary, null, 2);
+
+  try {
+    await fetch("/__test_result", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(summary),
+    });
+  } catch (err) {
+    console.error("Failed to report results:", err);
+  }
+})();

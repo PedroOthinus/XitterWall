@@ -1,0 +1,21 @@
+# Build / Packaging outputs
+dist/
+*.zip
+*.xpi
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Test temp artifacts
+tests/artifacts/
+*.log

@@ -1,0 +1,84 @@
+{
+  "manifest_version": 3,
+  "name": "X-BubbleFilter",
+  "short_name": "BubbleFilter",
+  "version": "1.0.0",
+  "description": "Filtra clickbait, ragebait e assuntos indesejados no feed do X (Twitter) com proteção por bolha de confiança (1º e 2º grau) e zero flicker.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "X-BubbleFilter",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://x.com/*",
+    "https://twitter.com/*"
+  ],
+  "background": {
+    "service_worker": "background/serviceWorker.js",
+    "scripts": [
+      "core/constants.js",
+      "core/presets.js",
+      "core/graphCache.js",
+      "background/serviceWorker.js"
+    ]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "x-bubblefilter@pedroothinus.dev",
+      "strict_min_version": "128.0"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*"
+      ],
+      "js": [
+        "core/constants.js",
+        "core/presets.js",
+        "core/normalizer.js",
+        "core/matcher.js",
+        "core/parser.js",
+        "core/pipeline.js",
+        "injected/lookupQueue.js",
+        "injected/interceptor.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*"
+      ],
+      "js": [
+        "core/constants.js",
+        "core/presets.js",
+        "core/normalizer.js",
+        "core/matcher.js",
+        "content/bridge.js",
+        "content/domController.js"
+      ],
+      "css": [
+        "content/styles.css"
+      ],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    }
+  ]
+}
