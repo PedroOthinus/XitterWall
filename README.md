@@ -103,7 +103,7 @@ flowchart LR
 
 ## 📥 Como instalar
 
-Baixe o arquivo para o seu navegador na página de **[Downloads / Releases](https://github.com/PedroOthinus/x-bubblefilter/releases/latest)**:
+Baixe o arquivo para o seu navegador na página de **[Downloads / Releases](https://github.com/PedroOthinus/XitterWall/releases/latest)**:
 - **`xitterwall-chrome.zip`** → para **Chrome, Brave, Edge, Vivaldi e Opera**
 - **`xitterwall-firefox.xpi`** → para **LibreWolf e Firefox**
 
@@ -171,8 +171,8 @@ Você não precisa saber programar. Na aba **Filtros → Regras Personalizadas**
 
 ### Empacotar a partir do código-fonte
 ```bash
-git clone https://github.com/PedroOthinus/x-bubblefilter.git
-cd x-bubblefilter
+git clone https://github.com/PedroOthinus/XitterWall.git
+cd XitterWall
 python3 scripts/package.py
 ```
 Gera `dist/chrome/` (`dist/xitterwall-chrome.zip`) e `dist/firefox/` (`dist/xitterwall-firefox.xpi`).
