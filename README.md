@@ -53,15 +53,7 @@ Para um post ser escondido, ele precisa **passar por 3 travas ao mesmo tempo**. 
    - **Amigos em comum:** se um desconhecido já é seguido por pessoas da sua confiança (você escolhe quantas), o XitterWall pode deixar o post passar.
    - **E quando um amigo compartilha um absurdo só para criticar?** Às vezes o que polui o feed é um amigo citando o post de um desconhecido só para reclamar. Nesse caso, o XitterWall entende que a treta veio de quem foi citado — e te poupa dela (você pode ligar ou desligar isso quando quiser).
 
-```mermaid
-flowchart LR
-  A["Novo post no feed"] --> B{"Tem assunto chato<br/>ou clickbait?"}
-  B -- "Não" --> OK["✅ Aparece normal"]
-  B -- "Sim" --> C{"Fala de algo<br/>que você gosta?"}
-  C -- "Sim" --> OK
-  C -- "Não" --> D{"É de quem você segue<br/>ou tem amigos em comum?"}
-  D -- "Sim" --> OK
-  D -- "Não" --> HIDE["🚫 Escondido pelo XitterWall"]
+```
 ```
 
 ---
