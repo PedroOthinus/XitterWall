@@ -1,4 +1,4 @@
-# X-BubbleFilter
+# XitterWall
 
 Extensão de navegador (**Manifest V3**, compatível com **Firefox / LibreWolf** e **Chrome / Chromium / Brave / Edge**) para filtrar automaticamente tweets de clickbait, ragebait e assuntos indesejados no feed do X (Twitter) com **alta performance (< 1ms/tweet)**, **zero flicker** e **proteção por bolha de confiança (1º e 2º grau)**.
 
@@ -42,13 +42,13 @@ A normalização ignora acentos, Unicode fancy (`NFKC`), zero-width chars, homó
 python3 scripts/package.py
 ```
 Isso gera:
-- `dist/firefox/` e `dist/x-bubblefilter-firefox.xpi`
-- `dist/chrome/` e `dist/x-bubblefilter-chrome.zip`
+- `dist/firefox/` e `dist/xitterwall-firefox.xpi`
+- `dist/chrome/` e `dist/xitterwall-chrome.zip`
 
 ### 2. LibreWolf / Firefox
 1. Acesse `about:debugging#/runtime/this-firefox`.
 2. Clique em **Carregar extensão temporária…** e selecione `dist/firefox/manifest.json` (ou `src/manifest.json`).
-3. Abra o popup do **X-BubbleFilter** e, se aparecer o banner amarelo, clique em **Ativar** para conceder acesso a `x.com` / `twitter.com`.
+3. Abra o popup do **XitterWall** e, se aparecer o banner amarelo, clique em **Ativar** para conceder acesso a `x.com` / `twitter.com`.
 
 ### 3. Chrome / Brave / Edge
 1. Acesse `chrome://extensions`.

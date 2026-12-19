@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "X-BubbleFilter",
-  "short_name": "BubbleFilter",
-  "version": "1.0.0",
+  "name": "XitterWall",
+  "short_name": "XitterWall",
+  "version": "1.1.0",
   "description": "Filtra clickbait, ragebait e assuntos indesejados no feed do X (Twitter) com proteção por bolha de confiança (1º e 2º grau) e zero flicker.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -12,7 +12,7 @@
   },
   "action": {
     "default_popup": "popup/popup.html",
-    "default_title": "X-BubbleFilter",
+    "default_title": "XitterWall",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",
@@ -38,7 +38,7 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "x-bubblefilter@pedroothinus.dev",
+      "id": "xitterwall@pedroothinus.dev",
       "strict_min_version": "128.0"
     }
   },

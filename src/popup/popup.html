@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <title>X-BubbleFilter</title>
+  <title>XitterWall</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
@@ -13,15 +13,24 @@
 
   <header class="app-header">
     <div class="brand">
-      <img src="../icons/icon-32.png" alt="X-BubbleFilter" class="brand-icon" />
+      <div class="brand-icon-wrap">
+        <img src="../icons/icon-32.png" alt="XitterWall" class="brand-icon" />
+      </div>
       <div class="brand-meta">
-        <span class="brand-title">X-BubbleFilter</span>
-        <span id="status-subtitle" class="brand-subtitle">Filtro ativo</span>
+        <span class="brand-title">XitterWall</span>
+        <span id="status-subtitle" class="brand-subtitle">
+          <span class="status-dot"></span>
+          <span id="status-text">Filtro ativo</span>
+        </span>
       </div>
     </div>
     <div class="header-controls">
-      <label class="toggle-chip" title="Em vez de remover tweets, exibe uma barra discreta com [Ver] e [Confiar]">
+      <label class="debug-pill" title="Em vez de remover tweets, exibe uma barra discreta com [Ver] e [Confiar]">
         <input id="toggle-debug" type="checkbox" />
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"></path>
+          <circle cx="12" cy="12" r="3"></circle>
+        </svg>
         <span>Debug</span>
       </label>
       <label class="switch" title="Ligar/Desligar filtro">
@@ -32,44 +41,74 @@
   </header>
 
   <section class="metrics-strip">
-    <div class="metric">
+    <div class="metric-card">
       <span id="stat-session" class="metric-value">0</span>
       <span class="metric-label">Sessão</span>
     </div>
-    <div class="metric">
+    <div class="metric-card">
       <span id="stat-total" class="metric-value">0</span>
       <span class="metric-label">Total</span>
     </div>
-    <div class="metric">
+    <div class="metric-card">
       <span id="stat-bubble" class="metric-value">0</span>
-      <span class="metric-label">Bolha</span>
+      <span class="metric-label">Na bolha</span>
     </div>
-    <div class="metric">
+    <div class="metric-card">
       <span id="stat-lookup" class="metric-value metric-ok">OK</span>
-      <span class="metric-label">2º Grau</span>
+      <span class="metric-label">2º grau</span>
     </div>
   </section>
 
-  <nav class="tabs" role="tablist">
-    <button type="button" class="tab active" data-tab="filters" role="tab">Filtros</button>
-    <button type="button" class="tab" data-tab="bubble" role="tab">Bolha</button>
-    <button type="button" class="tab" data-tab="recent" role="tab">Recentes</button>
-    <button type="button" class="tab" data-tab="config" role="tab">Config</button>
-  </nav>
+  <div class="tabs-shell">
+    <nav class="tabs" role="tablist">
+      <button type="button" class="tab active" data-tab="filters" role="tab" aria-selected="true">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+        </svg>
+        <span>Filtros</span>
+      </button>
+      <button type="button" class="tab" data-tab="bubble" role="tab" aria-selected="false">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+          <circle cx="9" cy="7" r="4"></circle>
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+        </svg>
+        <span>Bolha</span>
+      </button>
+      <button type="button" class="tab" data-tab="recent" role="tab" aria-selected="false">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <polyline points="12 6 12 12 16 14"></polyline>
+        </svg>
+        <span>Recentes</span>
+        <span id="recent-badge" class="tab-badge" hidden>0</span>
+      </button>
+      <button type="button" class="tab" data-tab="config" role="tab" aria-selected="false">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>Config</span>
+      </button>
+    </nav>
+  </div>
 
   <main class="tab-content">
     <!-- ABA 1: FILTROS -->
     <section id="tab-filters" class="panel active">
       <div class="section-header">
         <h2 class="section-title">Packs Curados</h2>
+        <span class="section-hint">Clique em "Ver regras" para inspecionar</span>
       </div>
       <div id="packs-list" class="packs-list"></div>
 
-      <div class="section-header" style="margin-top:14px;">
+      <div class="section-header section-spaced">
         <h2 class="section-title">Regras Personalizadas</h2>
+        <span id="rule-live-badge" class="rule-type-badge" hidden></span>
       </div>
       <p class="helper-text">
-        Suporta palavra, <code>co-ocorrencia + termo</code>, <code>(a|b)</code>, <code>wild*</code> ou <code>/regex/i</code>.
+        Suporta termo, <code>termo + outro</code>, <code>(a|b)</code>, <code>wild*</code> ou <code>/regex/i</code>.
       </p>
       <div class="input-row">
         <input id="input-flagged" type="text" placeholder="Ex: (homem|mulher) + conta" autocomplete="off" />
@@ -84,49 +123,85 @@
       <div class="section-header">
         <h2 class="section-title">Whitelist de Interesses</h2>
       </div>
-      <p class="helper-text">Tweets sobre esses temas nunca são ocultados.</p>
+      <p class="helper-text">Tweets sobre esses temas nunca são ocultados pelo filtro.</p>
       <div class="input-row">
         <input id="input-whitelist" type="text" placeholder="Ex: linux, programacao, games" autocomplete="off" />
         <button id="btn-add-whitelist" type="button" class="btn-primary">Adicionar</button>
       </div>
       <div id="whitelist-list" class="chip-list"></div>
       <div class="starter-row">
-        <span class="starter-label">Sugestões:</span>
+        <span class="starter-label">Sugestões rápidas</span>
         <div id="whitelist-starters" class="starter-chips"></div>
       </div>
 
-      <div class="section-header" style="margin-top:14px;">
+      <div class="section-header section-spaced">
         <h2 class="section-title">Bolha de Confiança</h2>
       </div>
-      <div class="setting-row">
-        <div>
-          <div class="setting-title">Mín. conexões em comum (2º grau)</div>
-          <div class="setting-desc">0 desativa 2º grau (apenas 1º grau).</div>
+      <div class="settings-group">
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">Mín. conexões em comum (2º grau)</div>
+            <div class="setting-desc">0 desativa 2º grau (apenas 1º grau).</div>
+          </div>
+          <div class="stepper">
+            <button id="btn-mutual-dec" type="button" class="stepper-btn" aria-label="Diminuir">−</button>
+            <span id="val-min-mutuals" class="stepper-val">1</span>
+            <button id="btn-mutual-inc" type="button" class="stepper-btn" aria-label="Aumentar">+</button>
+          </div>
         </div>
-        <div class="stepper">
-          <button id="btn-mutual-dec" type="button" class="stepper-btn">−</button>
-          <span id="val-min-mutuals" class="stepper-val">1</span>
-          <button id="btn-mutual-inc" type="button" class="stepper-btn">+</button>
-        </div>
+        <label class="switch-row">
+          <span class="switch-label">
+            <span class="setting-title">Confiar em quem eu sigo</span>
+            <span class="setting-desc">Contas de 1º grau passam sempre</span>
+          </span>
+          <span class="mini-switch">
+            <input id="toggle-trust-following" type="checkbox" />
+            <span class="mini-slider"></span>
+          </span>
+        </label>
+        <label class="switch-row">
+          <span class="switch-label">
+            <span class="setting-title">Confiar em quem me segue</span>
+            <span class="setting-desc">Seguidores também entram na bolha</span>
+          </span>
+          <span class="mini-switch">
+            <input id="toggle-trust-followers" type="checkbox" />
+            <span class="mini-slider"></span>
+          </span>
+        </label>
+        <label class="switch-row">
+          <span class="switch-label">
+            <span class="setting-title">Checar autor do Quote Tweet</span>
+            <span class="setting-desc">Evita "dunk" de amigos em ragebait</span>
+          </span>
+          <span class="mini-switch">
+            <input id="toggle-check-quote" type="checkbox" />
+            <span class="mini-slider"></span>
+          </span>
+        </label>
+        <label class="switch-row">
+          <span class="switch-label">
+            <span class="setting-title">Checar autor original de Retweets</span>
+            <span class="setting-desc">Avalia quem criou o tweet retweetado</span>
+          </span>
+          <span class="mini-switch">
+            <input id="toggle-check-rt" type="checkbox" />
+            <span class="mini-slider"></span>
+          </span>
+        </label>
+        <label class="switch-row">
+          <span class="switch-label">
+            <span class="setting-title">Lookup ativo 2º grau</span>
+            <span class="setting-desc">Consulta com rate-limit e circuit breaker</span>
+          </span>
+          <span class="mini-switch">
+            <input id="toggle-active-lookup" type="checkbox" />
+            <span class="mini-slider"></span>
+          </span>
+        </label>
       </div>
-      <label class="switch-row">
-        <span>Confiar em quem eu sigo (1º grau)</span>
-        <input id="toggle-trust-following" type="checkbox" />
-      </label>
-      <label class="switch-row">
-        <span>Confiar em quem me segue</span>
-        <input id="toggle-trust-followers" type="checkbox" />
-      </label>
-      <label class="switch-row">
-        <span>Checar autor do Quote Tweet (evita dunk)</span>
-        <input id="toggle-check-quote" type="checkbox" />
-      </label>
-      <label class="switch-row">
-        <span>Usar lookup ativo 2º grau (com rate-limit)</span>
-        <input id="toggle-active-lookup" type="checkbox" />
-      </label>
 
-      <div class="section-header" style="margin-top:14px;">
+      <div class="section-header section-spaced">
         <h2 class="section-title">Autores Confiáveis (@)</h2>
       </div>
       <div class="input-row">
@@ -141,17 +216,22 @@
       <div class="section-header">
         <h2 class="section-title">Testador ao Vivo</h2>
       </div>
-      <textarea id="tester-input" rows="2" placeholder="Cole um tweet aqui para testar suas regras em <1ms..."></textarea>
-      <div class="tester-controls">
-        <label class="inline-check">
-          <input id="tester-following" type="checkbox" />
-          <span>Simular autor seguido (1º grau)</span>
-        </label>
-        <button id="btn-run-test" type="button" class="btn-primary btn-xs">Testar</button>
+      <div class="tester-card">
+        <textarea id="tester-input" rows="2" placeholder="Cole um tweet aqui para testar suas regras em &lt;1ms..."></textarea>
+        <div class="tester-controls">
+          <label class="inline-switch">
+            <span class="mini-switch">
+              <input id="tester-following" type="checkbox" />
+              <span class="mini-slider"></span>
+            </span>
+            <span>Simular autor seguido (1º grau)</span>
+          </label>
+          <button id="btn-run-test" type="button" class="btn-primary btn-xs">Testar</button>
+        </div>
+        <div id="tester-result" class="tester-result" hidden></div>
       </div>
-      <div id="tester-result" class="tester-result" hidden></div>
 
-      <div class="section-header" style="margin-top:14px;">
+      <div class="section-header section-spaced">
         <h2 class="section-title">Últimos Ocultados</h2>
         <button id="btn-reset-recent" type="button" class="btn-link">Limpar</button>
       </div>
@@ -163,9 +243,9 @@
       <div class="section-header">
         <h2 class="section-title">Superfícies Filtradas</h2>
       </div>
-      <div id="surfaces-list" class="surfaces-list"></div>
+      <div id="surfaces-list" class="settings-group"></div>
 
-      <div class="section-header" style="margin-top:14px;">
+      <div class="section-header section-spaced">
         <h2 class="section-title">Backup &amp; Portabilidade</h2>
       </div>
       <div class="action-grid">
@@ -181,7 +261,7 @@
         <div class="diag-row"><span>Cache 1º grau</span><strong id="diag-deg1">0</strong></div>
         <div class="diag-row"><span>Cache 2º grau</span><strong id="diag-deg2">0</strong></div>
         <div class="diag-row"><span>Status Lookup</span><strong id="diag-lookup">standby</strong></div>
-        <div class="diag-row"><span>Versão</span><strong>1.0.0</strong></div>
+        <div class="diag-row"><span>Versão</span><strong>1.1.0</strong></div>
       </div>
     </section>
   </main>

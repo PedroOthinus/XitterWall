@@ -559,12 +559,12 @@
   });
 
   // =========================================================================
-  // 13. Popup CSS: [hidden] deve sempre sobrescrever .perm-banner { display: flex }
+  // 13. Popup UI: [hidden], packs expansíveis, toggle individual e tabs
   // =========================================================================
   await test("Popup CSS: #perm-banner oculta corretamente com atributo hidden", async () => {
     const iframe = document.createElement("iframe");
-    iframe.style.width = "390px";
-    iframe.style.height = "500px";
+    iframe.style.width = "412px";
+    iframe.style.height = "560px";
     iframe.style.position = "absolute";
     iframe.style.left = "-9999px";
 
@@ -586,6 +586,70 @@
     banner.hidden = false;
     const shownDisplay = iframe.contentWindow.getComputedStyle(banner).display;
     assertEqual(shownDisplay, "flex", "#perm-banner visível deve ter display: flex");
+
+    iframe.remove();
+  });
+
+  await test("Popup UI: expandir pack mostra regras, pausar regra mantém gaveta aberta e live badge valida ReDoS", async () => {
+    const iframe = document.createElement("iframe");
+    iframe.style.width = "412px";
+    iframe.style.height = "560px";
+    iframe.style.position = "absolute";
+    iframe.style.left = "-9999px";
+
+    await new Promise((resolve, reject) => {
+      iframe.onload = resolve;
+      iframe.onerror = () => reject(new Error("Falha ao carregar popup.html no iframe"));
+      iframe.src = "/src/popup/popup.html";
+      document.body.appendChild(iframe);
+    });
+
+    const doc = iframe.contentDocument;
+    const ev = iframe.contentWindow.Event;
+    await wait(40);
+
+    // Verifica título XitterWall
+    assertEqual(doc.title, "XitterWall", "Título do popup deve ser XitterWall");
+
+    // Expande o pack clickbait
+    const expandBtn = doc.querySelector('[data-expand-pack="clickbait"]');
+    assert(expandBtn !== null, "Botão Ver regras do pack clickbait deve existir");
+    expandBtn.click();
+
+    let card = doc.querySelector('[data-pack-id="clickbait"]');
+    let drawer = card.querySelector(".pack-rules-drawer");
+    assert(drawer !== null, "Gaveta de regras deve abrir ao clicar em Ver regras");
+    const ruleItems = drawer.querySelectorAll(".pack-rule-item");
+    assertEqual(ruleItems.length, 12, "Pack clickbait deve listar 12 regras");
+    assert(drawer.querySelector(".rule-type-badge") !== null, "Cada regra deve exibir badge de tipo");
+
+    // Pausa a primeira regra individual -> deve atualizar contagem e manter gaveta aberta
+    const firstRuleToggle = ruleItems[0].querySelector('input[type="checkbox"]');
+    firstRuleToggle.checked = false;
+    firstRuleToggle.dispatchEvent(new ev("change", { bubbles: true }));
+    await wait(20);
+
+    card = doc.querySelector('[data-pack-id="clickbait"]');
+    drawer = card.querySelector(".pack-rules-drawer");
+    assert(drawer !== null, "Gaveta deve permanecer aberta após pausar regra");
+    const countText = card.querySelector(".pack-count").textContent;
+    assert(countText.includes("11/12"), `Contagem esperada 11/12, obtido: ${countText}`);
+
+    // Troca de aba: Filtros -> Bolha -> Config
+    doc.querySelector('[data-tab="bubble"]').click();
+    assert(doc.getElementById("tab-bubble").classList.contains("active"), "Aba Bolha deve ativar");
+    doc.querySelector('[data-tab="config"]').click();
+    assert(doc.getElementById("tab-config").classList.contains("active"), "Aba Config deve ativar");
+    doc.querySelector('[data-tab="filters"]').click();
+
+    // Feedback ao vivo no input de regra personalizada
+    const input = doc.getElementById("input-flagged");
+    input.value = "/(a+)+$/";
+    input.dispatchEvent(new ev("input", { bubbles: true }));
+    const badge = doc.getElementById("rule-live-badge");
+    assertEqual(badge.hidden, false, "Badge ao vivo deve aparecer");
+    assertEqual(badge.textContent, "Inválida", "Regex ReDoS deve exibir badge Inválida");
+    assertEqual(doc.getElementById("flagged-error").hidden, false, "Erro inline deve aparecer para ReDoS");
 
     iframe.remove();
   });

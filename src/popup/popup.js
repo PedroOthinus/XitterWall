@@ -14,6 +14,8 @@
 
   const ext = getExtApi();
   const REQUIRED_ORIGINS = ["https://x.com/*", "https://twitter.com/*"];
+  const expandedPacks = new Set();
+
   let state = {
     config: createDefaultConfig(),
     stats: { totalFiltered: 0 },
@@ -24,16 +26,91 @@
   };
   let pendingImportMode = "merge";
 
-  const SURFACE_LABELS = {
-    HomeTimeline: "Feed Principal (Para você)",
-    HomeLatestTimeline: "Feed Seguindo (Cronológico)",
-    SearchTimeline: "Busca",
-    TweetDetail: "Respostas de Tweets (preserva principal)",
-    ListLatestTweetsTimeline: "Listas",
-    UserTweets: "Perfis de Usuários",
+  const SURFACE_META = {
+    HomeTimeline: { title: "Feed Principal (Para você)", desc: "Timeline algorítmica" },
+    HomeLatestTimeline: { title: "Feed Seguindo (Cronológico)", desc: "Posts recentes de quem você segue" },
+    SearchTimeline: { title: "Busca", desc: "Resultados de pesquisa no X" },
+    TweetDetail: { title: "Respostas de Tweets", desc: "Preserva sempre o tweet principal" },
+    ListLatestTweetsTimeline: { title: "Listas", desc: "Timelines de listas personalizadas" },
+    UserTweets: { title: "Perfis de Usuários", desc: "Posts dentro de páginas de perfil" },
   };
 
   const el = (id) => document.getElementById(id);
+
+  function createSvgIcon(paths, size = 15) {
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", String(size));
+    svg.setAttribute("height", String(size));
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    for (const def of paths) {
+      const node = document.createElementNS(svgNS, def.tag || "path");
+      for (const [k, v] of Object.entries(def)) {
+        if (k !== "tag") node.setAttribute(k, v);
+      }
+      svg.appendChild(node);
+    }
+    return svg;
+  }
+
+  const PACK_ICONS = {
+    clickbait: () => createSvgIcon([{ d: "M13 2 3 14h9l-1 8 10-12h-9l1-8z" }], 15),
+    genderWar: () =>
+      createSvgIcon(
+        [
+          { d: "M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" },
+        ],
+        15
+      ),
+    gamblingScam: () =>
+      createSvgIcon(
+        [
+          { tag: "circle", cx: "12", cy: "12", r: "9" },
+          { d: "M14.8 9A2 2 0 0 0 13 8h-2a2 2 0 0 0 0 4h2a2 2 0 0 1 0 4h-2a2 2 0 0 1-1.8-1" },
+          { d: "M12 6v2m0 8v2" },
+        ],
+        15
+      ),
+    gossipBbb: () =>
+      createSvgIcon(
+        [
+          { d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" },
+        ],
+        15
+      ),
+    politicalRage: () =>
+      createSvgIcon(
+        [
+          { d: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" },
+          { d: "M12 9v4" },
+          { d: "M12 17h.01" },
+        ],
+        15
+      ),
+  };
+
+  function classifyRule(raw) {
+    const check = validateRule(raw);
+    if (!check.valid) {
+      return { valid: false, label: "Inválida", className: "rule-type-error", error: check.error };
+    }
+    if (check.type === "regex") {
+      return { valid: true, label: "Regex", className: "rule-type-regex", error: null };
+    }
+    if (check.type === "cooccurrence") {
+      return { valid: true, label: "Co-ocorrência", className: "rule-type-cooccurrence", error: null };
+    }
+    if (String(raw).includes("*")) {
+      return { valid: true, label: "Wildcard", className: "rule-type-wildcard", error: null };
+    }
+    return { valid: true, label: "Termo", className: "rule-type-term", error: null };
+  }
 
   async function sendBg(msg) {
     if (!ext?.runtime?.sendMessage) return null;
@@ -98,14 +175,15 @@
     el("toggle-debug").checked = Boolean(state.config.debugMode);
 
     const sub = el("status-subtitle");
+    const subText = el("status-text");
     if (!enabled) {
-      sub.textContent = "Filtro pausado";
+      subText.textContent = "Filtro pausado";
       sub.className = "brand-subtitle paused";
     } else if (state.config.debugMode) {
-      sub.textContent = "Modo Debug (barra discreta)";
-      sub.className = "brand-subtitle";
+      subText.textContent = "Modo Debug · Barra discreta";
+      sub.className = "brand-subtitle debug";
     } else {
-      sub.textContent = "Filtro ativo (silencioso)";
+      subText.textContent = "Filtro ativo · Silencioso";
       sub.className = "brand-subtitle";
     }
 
@@ -125,14 +203,23 @@
         : "metric-value";
     }
 
+    const recentBadge = el("recent-badge");
+    const recentCount = Array.isArray(state.recent) ? state.recent.length : 0;
+    if (recentCount > 0) {
+      recentBadge.textContent = recentCount > 99 ? "99+" : String(recentCount);
+      recentBadge.hidden = false;
+    } else {
+      recentBadge.hidden = true;
+    }
+
     el("diag-deg1").textContent = String(state.graphStats?.degree1 || 0);
     el("diag-deg2").textContent = String(state.graphStats?.degree2 || 0);
     el("diag-lookup").textContent = st;
   }
 
-  function createChip(label, onRemove) {
+  function createChip(label, onRemove, variantClass = "") {
     const chip = document.createElement("span");
-    chip.className = "chip";
+    chip.className = variantClass ? `chip ${variantClass}` : "chip";
     const text = document.createElement("span");
     text.textContent = label;
     chip.appendChild(text);
@@ -147,12 +234,70 @@
     return chip;
   }
 
+  function createMiniSwitch(checked, onChange, tiny = false, ariaLabel = "") {
+    const label = document.createElement("label");
+    label.className = tiny ? "mini-switch is-tiny" : "mini-switch";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = Boolean(checked);
+    if (ariaLabel) input.setAttribute("aria-label", ariaLabel);
+    input.addEventListener("change", (e) => {
+      e.stopPropagation();
+      onChange(input.checked);
+    });
+    const slider = document.createElement("span");
+    slider.className = "mini-slider";
+    label.appendChild(input);
+    label.appendChild(slider);
+    return label;
+  }
+
+  function togglePackRule(packId, ruleRaw, enableRule) {
+    const currentMap = { ...(state.config.disabledPackRules || {}) };
+    const existing = Array.isArray(currentMap[packId]) ? [...currentMap[packId]] : [];
+    const normKey = ruleRaw.trim().toLowerCase();
+    const filtered = existing.filter((r) => String(r).trim().toLowerCase() !== normKey);
+    if (!enableRule) {
+      filtered.push(ruleRaw);
+    }
+    currentMap[packId] = filtered;
+    saveConfig({ ...state.config, disabledPackRules: currentMap });
+  }
+
   function renderPacks() {
     const list = el("packs-list");
     list.textContent = "";
+
     for (const [id, pack] of Object.entries(PACKS)) {
-      const card = document.createElement("label");
+      const isEnabled = Boolean(state.config.activePacks?.[id]);
+      const isExpanded = expandedPacks.has(id);
+      const disabledArr = Array.isArray(state.config.disabledPackRules?.[id])
+        ? state.config.disabledPackRules[id]
+        : [];
+      const disabledSet = new Set(disabledArr.map((r) => String(r).trim().toLowerCase()));
+      const activeCount = pack.rules.filter(
+        (r) => !disabledSet.has(r.trim().toLowerCase())
+      ).length;
+      const totalCount = pack.rules.length;
+      const hasPausedRules = activeCount < totalCount;
+
+      const card = document.createElement("div");
       card.className = "pack-card";
+      if (isEnabled) card.classList.add("is-enabled");
+      if (isExpanded) card.classList.add("is-expanded");
+      card.setAttribute("data-pack-id", id);
+
+      // Head
+      const head = document.createElement("div");
+      head.className = "pack-head";
+
+      const left = document.createElement("div");
+      left.className = "pack-left";
+
+      const iconBox = document.createElement("div");
+      iconBox.className = "pack-icon";
+      const iconFactory = PACK_ICONS[id] || PACK_ICONS.clickbait;
+      iconBox.appendChild(iconFactory());
 
       const info = document.createElement("div");
       info.className = "pack-info";
@@ -165,30 +310,167 @@
       desc.className = "pack-desc";
       desc.textContent = pack.description;
 
-      const count = document.createElement("div");
-      count.className = "pack-count";
-      count.textContent = `${pack.rules.length} regras`;
-
       info.appendChild(name);
       info.appendChild(desc);
-      info.appendChild(count);
+      left.appendChild(iconBox);
+      left.appendChild(info);
 
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.checked = Boolean(state.config.activePacks?.[id]);
-      cb.addEventListener("change", () => {
-        saveConfig({
-          ...state.config,
-          activePacks: {
-            ...state.config.activePacks,
-            [id]: cb.checked,
-          },
-        });
+      const packSwitch = createMiniSwitch(
+        isEnabled,
+        (nextChecked) => {
+          saveConfig({
+            ...state.config,
+            activePacks: {
+              ...state.config.activePacks,
+              [id]: nextChecked,
+            },
+          });
+        },
+        false,
+        `Ativar pack ${pack.name}`
+      );
+
+      head.appendChild(left);
+      head.appendChild(packSwitch);
+
+      // Footer (contagem + botão Ver regras)
+      const footer = document.createElement("div");
+      footer.className = "pack-footer";
+
+      const count = document.createElement("span");
+      count.className = hasPausedRules ? "pack-count has-paused" : "pack-count";
+      count.textContent = `${activeCount}/${totalCount} regras ativas`;
+
+      const expandBtn = document.createElement("button");
+      expandBtn.type = "button";
+      expandBtn.className = "pack-expand-btn";
+      expandBtn.setAttribute("aria-expanded", isExpanded ? "true" : "false");
+      expandBtn.setAttribute("data-expand-pack", id);
+
+      const expandLabel = document.createElement("span");
+      expandLabel.textContent = isExpanded ? "Ocultar regras" : "Ver regras";
+      const chevron = createSvgIcon([{ d: "m6 9 6 6 6-6" }], 13);
+      chevron.classList.add("pack-chevron");
+
+      expandBtn.appendChild(expandLabel);
+      expandBtn.appendChild(chevron);
+      expandBtn.addEventListener("click", () => {
+        if (expandedPacks.has(id)) {
+          expandedPacks.delete(id);
+        } else {
+          expandedPacks.add(id);
+        }
+        renderPacks();
       });
 
-      card.appendChild(info);
-      card.appendChild(cb);
+      footer.appendChild(count);
+      footer.appendChild(expandBtn);
+
+      card.appendChild(head);
+      card.appendChild(footer);
+
+      // Gaveta expansível com todas as regras do pack
+      if (isExpanded) {
+        const drawer = document.createElement("div");
+        drawer.className = "pack-rules-drawer";
+
+        if (!isEnabled) {
+          const notice = document.createElement("div");
+          notice.className = "drawer-notice";
+          notice.textContent = "Pack desativado — ative a chave acima para aplicar estas regras.";
+          drawer.appendChild(notice);
+        }
+
+        const rulesList = document.createElement("div");
+        rulesList.className = "pack-rules-list";
+
+        for (const rule of pack.rules) {
+          const isRuleActive = !disabledSet.has(rule.trim().toLowerCase());
+          const infoType = classifyRule(rule);
+
+          const item = document.createElement("div");
+          item.className = isRuleActive ? "pack-rule-item" : "pack-rule-item is-paused";
+
+          const main = document.createElement("div");
+          main.className = "pack-rule-main";
+
+          const meta = document.createElement("div");
+          meta.className = "pack-rule-meta";
+
+          const badge = document.createElement("span");
+          badge.className = `rule-type-badge ${infoType.className}`;
+          badge.textContent = infoType.label;
+          meta.appendChild(badge);
+
+          if (!isRuleActive) {
+            const pTag = document.createElement("span");
+            pTag.className = "paused-tag";
+            pTag.textContent = "Pausada";
+            meta.appendChild(pTag);
+          }
+
+          const code = document.createElement("code");
+          code.className = "pack-rule-code";
+          code.textContent = rule;
+
+          main.appendChild(meta);
+          main.appendChild(code);
+
+          const ruleSwitch = createMiniSwitch(
+            isRuleActive,
+            (nextChecked) => togglePackRule(id, rule, nextChecked),
+            true,
+            `Alternar regra ${rule}`
+          );
+
+          item.appendChild(main);
+          item.appendChild(ruleSwitch);
+          rulesList.appendChild(item);
+        }
+
+        drawer.appendChild(rulesList);
+
+        if (hasPausedRules) {
+          const dFooter = document.createElement("div");
+          dFooter.className = "drawer-footer";
+          const restoreBtn = document.createElement("button");
+          restoreBtn.type = "button";
+          restoreBtn.className = "btn-link";
+          restoreBtn.textContent = "Reativar todas as regras";
+          restoreBtn.addEventListener("click", () => {
+            const nextMap = { ...(state.config.disabledPackRules || {}) };
+            delete nextMap[id];
+            saveConfig({ ...state.config, disabledPackRules: nextMap });
+          });
+          dFooter.appendChild(restoreBtn);
+          drawer.appendChild(dFooter);
+        }
+
+        card.appendChild(drawer);
+      }
+
       list.appendChild(card);
+    }
+  }
+
+  function updateRuleLiveBadge() {
+    const val = el("input-flagged").value.trim();
+    const badge = el("rule-live-badge");
+    const errBox = el("flagged-error");
+    if (!val) {
+      badge.hidden = true;
+      errBox.hidden = true;
+      return;
+    }
+    const info = classifyRule(val);
+    badge.className = `rule-type-badge ${info.className}`;
+    badge.textContent = info.label;
+    badge.hidden = false;
+    if (!info.valid) {
+      errBox.textContent = info.error;
+      errBox.hidden = false;
+    } else {
+      errBox.hidden = true;
     }
   }
 
@@ -198,7 +480,7 @@
     if (!state.config.flaggedTerms.length) {
       const empty = document.createElement("div");
       empty.className = "helper-text";
-      empty.textContent = "Nenhuma regra personalizada ainda.";
+      empty.textContent = "Nenhuma regra personalizada adicionada ainda.";
       list.appendChild(empty);
       return;
     }
@@ -217,10 +499,14 @@
     wList.textContent = "";
     state.config.interestWhitelist.forEach((term, idx) => {
       wList.appendChild(
-        createChip(term, () => {
-          const next = state.config.interestWhitelist.filter((_, i) => i !== idx);
-          saveConfig({ ...state.config, interestWhitelist: next });
-        })
+        createChip(
+          term,
+          () => {
+            const next = state.config.interestWhitelist.filter((_, i) => i !== idx);
+            saveConfig({ ...state.config, interestWhitelist: next });
+          },
+          "is-whitelist"
+        )
       );
     });
 
@@ -247,16 +533,21 @@
     el("toggle-trust-following").checked = Boolean(state.config.trustFollowing);
     el("toggle-trust-followers").checked = Boolean(state.config.trustFollowers);
     el("toggle-check-quote").checked = Boolean(state.config.checkQuoteAuthor);
+    el("toggle-check-rt").checked = Boolean(state.config.checkRetweetOriginalAuthor);
     el("toggle-active-lookup").checked = Boolean(state.config.enableActiveLookup);
 
     const tList = el("trusted-list");
     tList.textContent = "";
     state.config.trustedAuthors.forEach((handle, idx) => {
       tList.appendChild(
-        createChip(`@${handle}`, () => {
-          const next = state.config.trustedAuthors.filter((_, i) => i !== idx);
-          saveConfig({ ...state.config, trustedAuthors: next });
-        })
+        createChip(
+          `@${handle}`,
+          () => {
+            const next = state.config.trustedAuthors.filter((_, i) => i !== idx);
+            saveConfig({ ...state.config, trustedAuthors: next });
+          },
+          "is-trusted"
+        )
       );
     });
   }
@@ -279,24 +570,35 @@
       const head = document.createElement("div");
       head.className = "recent-head";
 
-      const left = document.createElement("div");
+      const meta = document.createElement("div");
+      meta.className = "recent-meta";
+
       const author = document.createElement("span");
       author.className = "recent-author";
       author.textContent = item.authorHandle ? `@${item.authorHandle}` : "desconhecido";
-      left.appendChild(author);
+      meta.appendChild(author);
+
+      if (item.targetRole === "quote") {
+        const tag = document.createElement("span");
+        tag.className = "recent-tag";
+        tag.textContent = "QT";
+        meta.appendChild(tag);
+      } else if (item.targetRole === "rt") {
+        const tag = document.createElement("span");
+        tag.className = "recent-tag";
+        tag.textContent = "RT";
+        meta.appendChild(tag);
+      }
 
       if (item.ruleRaw) {
-        const sep = document.createElement("span");
-        sep.textContent = " · ";
-        sep.style.color = "#71767b";
         const rule = document.createElement("span");
         rule.className = "recent-rule";
         rule.textContent = item.ruleRaw;
-        left.appendChild(sep);
-        left.appendChild(rule);
+        rule.title = item.ruleRaw;
+        meta.appendChild(rule);
       }
 
-      head.appendChild(left);
+      head.appendChild(meta);
 
       if (item.authorHandle) {
         const trustBtn = document.createElement("button");
@@ -333,25 +635,41 @@
   function renderSurfaces() {
     const list = el("surfaces-list");
     list.textContent = "";
-    for (const [key, label] of Object.entries(SURFACE_LABELS)) {
+    for (const [key, meta] of Object.entries(SURFACE_META)) {
       const row = document.createElement("label");
       row.className = "switch-row";
-      const span = document.createElement("span");
-      span.textContent = label;
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.checked = state.config.surfaces?.[key] !== false;
-      cb.addEventListener("change", () => {
-        saveConfig({
-          ...state.config,
-          surfaces: {
-            ...state.config.surfaces,
-            [key]: cb.checked,
-          },
-        });
-      });
-      row.appendChild(span);
-      row.appendChild(cb);
+
+      const labelWrap = document.createElement("span");
+      labelWrap.className = "switch-label";
+
+      const title = document.createElement("span");
+      title.className = "setting-title";
+      title.textContent = meta.title;
+
+      const desc = document.createElement("span");
+      desc.className = "setting-desc";
+      desc.textContent = meta.desc;
+
+      labelWrap.appendChild(title);
+      labelWrap.appendChild(desc);
+
+      const sw = createMiniSwitch(
+        state.config.surfaces?.[key] !== false,
+        (nextChecked) => {
+          saveConfig({
+            ...state.config,
+            surfaces: {
+              ...state.config.surfaces,
+              [key]: nextChecked,
+            },
+          });
+        },
+        false,
+        meta.title
+      );
+
+      row.appendChild(labelWrap);
+      row.appendChild(sw);
       list.appendChild(row);
     }
   }
@@ -402,15 +720,19 @@
     document.querySelectorAll(".tab").forEach((btn) => {
       btn.addEventListener("click", () => {
         const target = btn.getAttribute("data-tab");
-        document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab").forEach((b) => {
+          b.classList.remove("active");
+          b.setAttribute("aria-selected", "false");
+        });
         document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
         btn.classList.add("active");
+        btn.setAttribute("aria-selected", "true");
         const panel = el(`tab-${target}`);
         if (panel) panel.classList.add("active");
       });
     });
 
-    // Permissão Firefox MV3 (sem await antes para manter user gesture + window.close() evita Bug #1798454)
+    // Permissão Firefox / LibreWolf MV3 (sem await antes para manter user gesture + window.close evita Bug #1798454)
     el("btn-grant-perm").addEventListener("click", () => {
       if (!ext?.permissions?.request) {
         el("perm-banner").hidden = true;
@@ -462,12 +784,14 @@
         return;
       }
       errBox.hidden = true;
+      el("rule-live-badge").hidden = true;
       input.value = "";
       if (!state.config.flaggedTerms.includes(val)) {
         saveConfig({ ...state.config, flaggedTerms: [...state.config.flaggedTerms, val] });
       }
     };
     el("btn-add-flagged").addEventListener("click", addFlagged);
+    el("input-flagged").addEventListener("input", updateRuleLiveBadge);
     el("input-flagged").addEventListener("keydown", (e) => {
       if (e.key === "Enter") addFlagged();
     });
@@ -508,6 +832,9 @@
     });
     el("toggle-check-quote").addEventListener("change", (e) => {
       saveConfig({ ...state.config, checkQuoteAuthor: e.target.checked });
+    });
+    el("toggle-check-rt").addEventListener("change", (e) => {
+      saveConfig({ ...state.config, checkRetweetOriginalAuthor: e.target.checked });
     });
     el("toggle-active-lookup").addEventListener("change", (e) => {
       saveConfig({ ...state.config, enableActiveLookup: e.target.checked });
@@ -550,7 +877,7 @@
       const payload = resp?.ok
         ? resp.payload
         : {
-            app: "X-BubbleFilter",
+            app: "XitterWall",
             schemaVersion: 1,
             exportedAt: new Date().toISOString(),
             config: state.config,
@@ -559,7 +886,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `x-bubblefilter-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `xitterwall-backup-${new Date().toISOString().slice(0, 10)}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -617,6 +944,7 @@
 
   async function init() {
     bindEvents();
+    renderAll(); // renderização imediata para zero flash de área vazia
     await checkHostPermissions();
     const resp = await sendBg({ type: PROTOCOL.BG.GET_STATUS });
     if (resp?.ok) {

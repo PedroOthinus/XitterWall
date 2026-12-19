@@ -318,7 +318,7 @@
         return {
           ok: true,
           payload: {
-            app: "X-BubbleFilter",
+            app: "XitterWall",
             schemaVersion: 1,
             exportedAt: new Date().toISOString(),
             config: cacheConfig,

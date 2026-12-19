@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runner headless em Firefox real para a suíte de testes do X-BubbleFilter."""
+"""Runner headless em Firefox real para a suíte de testes do XitterWall."""
 import http.server
 import json
 import mimetypes
@@ -222,7 +222,7 @@ def test_real_webextension_load() -> tuple[bool, str]:
             return False, f"Addon:Install erro: {resp_install[2]}"
 
         installed_id = resp_install[3].get("value") if isinstance(resp_install[3], dict) else resp_install[3]
-        if installed_id != "x-bubblefilter@pedroothinus.dev":
+        if installed_id != "xitterwall@pedroothinus.dev":
             return False, f"ID inesperado: {installed_id}"
 
         return True, f"Instalada com sucesso no Firefox 162 (id={installed_id})"
@@ -262,7 +262,7 @@ def main() -> int:
             print("FAIL: Timeout aguardando resultados do Firefox headless.", file=sys.stderr)
             return 1
 
-        print(f"\n=== X-BubbleFilter Test Report: {TEST_REPORT['passed']}/{TEST_REPORT['total']} passed ===")
+        print(f"\n=== XitterWall Test Report: {TEST_REPORT['passed']}/{TEST_REPORT['total']} passed ===")
         for item in TEST_REPORT["results"]:
             status = "PASS" if item["ok"] else "FAIL"
             line = f"  [{status}] {item['name']}"

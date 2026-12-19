@@ -35,7 +35,7 @@
   };
 
   const CACHE_CONSTANTS = {
-    DB_NAME: "x_bubblefilter_graph_v1",
+    DB_NAME: "xitterwall_graph_v1",
     DB_VERSION: 1,
     STORE_NAME: "accounts",
     TTL_MS: 7 * 24 * 60 * 60 * 1000, // 7 dias

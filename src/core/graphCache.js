@@ -4,7 +4,7 @@
 
   function createGraphCache(customOptions = {}) {
     const cfg = {
-      dbName: customOptions.dbName || NS.CACHE_CONSTANTS?.DB_NAME || "x_bubblefilter_graph_v1",
+      dbName: customOptions.dbName || NS.CACHE_CONSTANTS?.DB_NAME || "xitterwall_graph_v1",
       dbVersion: customOptions.dbVersion || NS.CACHE_CONSTANTS?.DB_VERSION || 1,
       storeName: customOptions.storeName || NS.CACHE_CONSTANTS?.STORE_NAME || "accounts",
       ttlMs: customOptions.ttlMs || NS.CACHE_CONSTANTS?.TTL_MS || 7 * 24 * 60 * 60 * 1000,

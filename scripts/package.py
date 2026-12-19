@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Empacota X-BubbleFilter para Chrome/Chromium (.zip) e Firefox/LibreWolf (.xpi)."""
+"""Empacota XitterWall para Chrome/Chromium (.zip) e Firefox/LibreWolf (.xpi)."""
 import json
 import shutil
 import zipfile
@@ -36,7 +36,7 @@ def build_chrome() -> None:
     manifest["background"] = {"service_worker": "background/serviceWorker.js"}
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    zip_path = DIST / "x-bubblefilter-chrome.zip"
+    zip_path = DIST / "xitterwall-chrome.zip"
     zip_dir(out_dir, zip_path)
     print(f"Chrome build:  {out_dir} -> {zip_path}")
 
@@ -57,13 +57,15 @@ def build_firefox() -> None:
     }
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    xpi_path = DIST / "x-bubblefilter-firefox.xpi"
+    xpi_path = DIST / "xitterwall-firefox.xpi"
     zip_dir(out_dir, xpi_path)
     print(f"Firefox build: {out_dir} -> {xpi_path}")
 
 
 def main() -> None:
     DIST.mkdir(parents=True, exist_ok=True)
+    for old_artifact in DIST.glob("x-bubblefilter-*"):
+        old_artifact.unlink(missing_ok=True)
     build_chrome()
     build_firefox()
 

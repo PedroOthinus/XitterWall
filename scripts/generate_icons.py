@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera ícones PNG (16, 32, 48, 128) para a extensão X-BubbleFilter usando Pillow."""
+"""Gera ícones PNG (16, 32, 48, 128) para a extensão XitterWall usando Pillow."""
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -15,61 +15,85 @@ def draw_icon(size: int) -> Image.Image:
     img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    # Fundo squircle escuro estilo X com borda sutil azul
-    pad = int(s * 0.06)
+    # Fundo squircle obsidian (#0B0F17) com borda sutil azul elétrica
+    pad = max(2, int(s * 0.05))
     radius = int(s * 0.24)
     draw.rounded_rectangle(
         [pad, pad, s - pad, s - pad],
         radius=radius,
-        fill=(15, 20, 25, 255),
-        outline=(29, 155, 240, 140),
-        width=max(2, int(s * 0.035)),
+        fill=(11, 15, 23, 255),
+        outline=(29, 155, 240, 115),
+        width=max(2, int(s * 0.032)),
     )
 
-    # Escudo estilizado (bolha de proteção)
+    # Aura interna sutil no topo (sensação de profundidade)
+    inner_pad = int(s * 0.10)
+    draw.rounded_rectangle(
+        [inner_pad, inner_pad, s - inner_pad, s - inner_pad],
+        radius=int(s * 0.19),
+        fill=(16, 22, 34, 255),
+    )
+
+    # Emblema muralha/escudo facetado XitterWall
     cx = s / 2
-    top = s * 0.19
-    mid_y = s * 0.50
-    bottom = s * 0.83
-    half_w = s * 0.29
+    top = s * 0.17
+    mid_y = s * 0.49
+    bottom = s * 0.84
+    half_w = s * 0.30
 
-    shield_points = [
+    outer_shield = [
         (cx, top),
-        (cx + half_w, s * 0.30),
+        (cx + half_w, s * 0.28),
         (cx + half_w * 0.96, mid_y),
-        (cx + half_w * 0.55, s * 0.70),
+        (cx + half_w * 0.56, s * 0.70),
         (cx, bottom),
-        (cx - half_w * 0.55, s * 0.70),
+        (cx - half_w * 0.56, s * 0.70),
         (cx - half_w * 0.96, mid_y),
-        (cx - half_w, s * 0.30),
+        (cx - half_w, s * 0.28),
     ]
-    draw.polygon(shield_points, fill=(29, 155, 240, 255))
+    draw.polygon(outer_shield, fill=(29, 155, 240, 255))
 
-    # Camada interna do escudo para profundidade
-    inner_scale = 0.76
-    inner_points = [
+    # Faceta direita levemente mais brilhante para dar volume geométrico
+    right_facet = [
+        (cx, top),
+        (cx + half_w, s * 0.28),
+        (cx + half_w * 0.96, mid_y),
+        (cx + half_w * 0.56, s * 0.70),
+        (cx, bottom),
+    ]
+    draw.polygon(right_facet, fill=(56, 189, 248, 255))
+
+    # Núcleo escuro do escudo
+    inner_scale = 0.75
+    inner_shield = [
         (cx + (px - cx) * inner_scale, s * 0.50 + (py - s * 0.50) * inner_scale)
-        for px, py in shield_points
+        for px, py in outer_shield
     ]
-    draw.polygon(inner_points, fill=(18, 28, 38, 255))
+    draw.polygon(inner_shield, fill=(11, 15, 23, 255))
 
-    # Símbolo de funil / filtro dentro do escudo (3 barras horizontais decrescentes)
-    bar_color = (231, 233, 234, 255)
-    accent_color = (29, 155, 240, 255)
-    stroke_h = max(3, int(s * 0.068))
-    bar_specs = [
-        (0.41, 0.31, bar_color),
-        (0.51, 0.20, accent_color),
-        (0.61, 0.095, bar_color),
-    ]
-    for y_ratio, hw_ratio, color in bar_specs:
-        y = s * y_ratio
-        hw = s * hw_ratio
-        draw.rounded_rectangle(
-            [cx - hw, y - stroke_h / 2, cx + hw, y + stroke_h / 2],
-            radius=stroke_h // 2,
-            fill=color,
-        )
+    # "X" estilizado no centro (representando o feed) atravessado por uma barra-muralha azul
+    x_span = s * 0.145
+    x_cy = s * 0.495
+    x_thick = max(3, int(s * 0.068))
+    draw.line(
+        [(cx - x_span, x_cy - x_span), (cx + x_span, x_cy + x_span)],
+        fill=(226, 232, 240, 255),
+        width=x_thick,
+    )
+    draw.line(
+        [(cx + x_span, x_cy - x_span), (cx - x_span, x_cy + x_span)],
+        fill=(226, 232, 240, 255),
+        width=x_thick,
+    )
+
+    # Muralha horizontal / barreira de proteção na base do X
+    wall_h = max(3, int(s * 0.060))
+    wall_w = s * 0.22
+    draw.rounded_rectangle(
+        [cx - wall_w, x_cy - wall_h * 0.55, cx + wall_w, x_cy + wall_h * 0.55],
+        radius=wall_h // 2,
+        fill=(29, 155, 240, 255),
+    )
 
     return img.resize((size, size), Image.Resampling.LANCZOS)
 

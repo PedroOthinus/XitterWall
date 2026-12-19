@@ -112,7 +112,7 @@
 
     const brand = document.createElement("span");
     brand.className = "xbf-debug-brand";
-    brand.textContent = "X-BubbleFilter";
+    brand.textContent = "XitterWall";
     textWrap.appendChild(brand);
 
     const sep = document.createElement("span");
@@ -196,7 +196,7 @@
           await NS.bridge.trustAuthor(handle);
         }
         revealAllByAuthor(handle);
-        showToast(`@${handle} adicionado aos confiáveis`);
+        showToast(`XitterWall: @${handle} adicionado aos confiáveis`);
       });
       actions.appendChild(trustBtn);
     }
