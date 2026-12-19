@@ -62,12 +62,76 @@ def build_firefox() -> None:
     print(f"Firefox build: {out_dir} -> {xpi_path}")
 
 
+def build_android_userscript() -> None:
+    manifest = json.loads((SRC / "manifest.json").read_text(encoding="utf-8"))
+    version = manifest.get("version", "1.2.0")
+    content_css = (SRC / "content" / "styles.css").read_text(encoding="utf-8")
+
+    # Ordem crítica: adapter e domController DEVEM rodar antes de interceptor.js
+    # (interceptor.js remove globalThis.__XBF_NS__ no bootstrap).
+    ordered_parts = [
+        SRC / "core" / "constants.js",
+        SRC / "core" / "presets.js",
+        SRC / "core" / "normalizer.js",
+        SRC / "core" / "matcher.js",
+        SRC / "core" / "parser.js",
+        SRC / "core" / "pipeline.js",
+        SRC / "core" / "graphCache.js",
+        SRC / "injected" / "lookupQueue.js",
+        None,  # placeholder para injeção de CSS + versão
+        SRC / "android" / "userscript_adapter.js",
+        SRC / "content" / "domController.js",
+        SRC / "injected" / "interceptor.js",
+    ]
+
+    header = "\n".join([
+        "// ==UserScript==",
+        "// @name         XitterWall",
+        "// @namespace    https://github.com/PedroOthinus/XitterWall",
+        f"// @version      {version}",
+        "// @description  Filtra clickbait, ragebait e golpes no X (Twitter) no Android com proteção por bolha de confiança (1º e 2º grau) e zero flicker.",
+        "// @match        https://x.com/*",
+        "// @match        https://mobile.x.com/*",
+        "// @match        https://twitter.com/*",
+        "// @match        https://mobile.twitter.com/*",
+        "// @run-at       document-start",
+        "// @grant        none",
+        "// @noframes",
+        "// ==/UserScript==",
+        "",
+        "(() => {",
+        '  "use strict";',
+        '  const GUARD = Symbol.for("xitterwall.android.userscript.v1");',
+        "  if (globalThis[GUARD]) return;",
+        "  globalThis[GUARD] = true;",
+        "",
+    ])
+
+    chunks = [header]
+    for part in ordered_parts:
+        if part is None:
+            chunks.append(
+                f"globalThis.__XBF_NS__.__APP_VERSION__ = {json.dumps(version)};\n"
+                f"globalThis.__XBF_NS__.__CONTENT_CSS__ = {json.dumps(content_css, ensure_ascii=False)};\n"
+            )
+            continue
+        rel = part.relative_to(ROOT).as_posix()
+        chunks.append(f"// --- {rel} ---\n{part.read_text(encoding='utf-8').rstrip()}\n")
+
+    chunks.append("})();\n")
+
+    out_file = DIST / "xitterwall-android.user.js"
+    out_file.write_text("\n".join(chunks), encoding="utf-8")
+    print(f"Android script: {out_file}")
+
+
 def main() -> None:
     DIST.mkdir(parents=True, exist_ok=True)
     for old_artifact in DIST.glob("x-bubblefilter-*"):
         old_artifact.unlink(missing_ok=True)
     build_chrome()
     build_firefox()
+    build_android_userscript()
 
 
 if __name__ == "__main__":

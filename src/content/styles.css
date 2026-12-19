@@ -195,9 +195,31 @@ article[data-xbf-pending="true"] {
 @media (max-width: 520px) {
   .xbf-debug-bar {
     flex-wrap: wrap;
-    padding: 8px 10px;
+    padding: 10px 12px;
+    gap: 8px;
+    touch-action: manipulation;
   }
   .xbf-debug-text {
     white-space: normal;
+  }
+  .xbf-debug-actions {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 520px), (pointer: coarse) {
+  .xbf-btn {
+    min-height: 36px;
+    padding: 7px 14px;
+    font-size: 13px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .xbf-toast {
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100vw - 24px);
+    text-align: center;
   }
 }

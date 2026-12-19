@@ -31,6 +31,7 @@
     // Metadados capturados passivamente de requests reais do X (zero queryId hardcoded!)
     const capturedHeaders = {};
     let followersYouKnowQueryId = null;
+    let followersYouKnowBase = null;
     let followersYouKnowFeatures = null;
 
     function emitStatus() {
@@ -93,6 +94,8 @@
 
       if (endpoint && endpoint.operationName === "FollowersYouKnow") {
         followersYouKnowQueryId = endpoint.queryId;
+        const baseMatch = url.match(/^((?:https?:\/\/[^/]+)?(?:\/i\/api)?\/graphql)\//i);
+        followersYouKnowBase = baseMatch ? baseMatch[1] : "/i/api/graphql";
         try {
           const parsedUrl = new URL(url, "https://x.com");
           const feats = parsedUrl.searchParams.get("features");
@@ -121,7 +124,7 @@
       if (followersYouKnowFeatures) {
         params.set("features", followersYouKnowFeatures);
       }
-      return `/i/api/graphql/${followersYouKnowQueryId}/FollowersYouKnow?${params.toString()}`;
+      return `${followersYouKnowBase || "/i/api/graphql"}/${followersYouKnowQueryId}/FollowersYouKnow?${params.toString()}`;
     }
 
     function buildHeaders() {

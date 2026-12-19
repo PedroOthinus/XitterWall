@@ -687,6 +687,191 @@
   });
 
   // =========================================================================
+  // 15. Android & Mobile Web: Popup responsivo, options_ui, api.x.com origin e Userscript E2E
+  // =========================================================================
+  await test("Mobile Popup (360x740): layout responsivo sem overflow, botão tela cheia e importar via Colar JSON", async () => {
+    const iframe = document.createElement("iframe");
+    iframe.style.width = "360px";
+    iframe.style.height = "740px";
+    iframe.style.position = "absolute";
+    iframe.style.left = "-9999px";
+
+    await new Promise((resolve, reject) => {
+      iframe.onload = resolve;
+      iframe.onerror = () => reject(new Error("Falha ao carregar popup.html mobile no iframe"));
+      iframe.src = "/src/popup/popup.html";
+      document.body.appendChild(iframe);
+    });
+
+    const doc = iframe.contentDocument;
+    const win = iframe.contentWindow;
+    await wait(40);
+
+    assert(doc.documentElement.classList.contains("is-mobile"), "html deve ter classe is-mobile em 360px");
+    assert(
+      doc.documentElement.scrollWidth <= 360,
+      `Popup mobile não pode ter overflow horizontal (scrollWidth=${doc.documentElement.scrollWidth})`
+    );
+
+    const fullBtn = doc.getElementById("btn-open-fullpage");
+    assert(fullBtn !== null, "#btn-open-fullpage deve existir");
+    assert(
+      win.getComputedStyle(fullBtn).display !== "none",
+      "#btn-open-fullpage deve ficar visível no modo mobile"
+    );
+
+    // Testa fluxo de backup via Colar JSON (sem depender de file picker no Android)
+    doc.querySelector('[data-tab="config"]').click();
+    doc.getElementById("btn-toggle-paste-json").click();
+    const box = doc.getElementById("paste-import-box");
+    assertEqual(box.hidden, false, "Caixa de Colar JSON deve abrir");
+
+    const samplePayload = {
+      app: "XitterWall",
+      schemaVersion: 1,
+      config: { flaggedTerms: ["teste_android_json"] },
+    };
+    doc.getElementById("input-import-json").value = JSON.stringify(samplePayload);
+    doc.getElementById("btn-paste-merge").click();
+    await wait(30);
+
+    assertEqual(box.hidden, true, "Caixa deve fechar após importar JSON");
+    doc.querySelector('[data-tab="filters"]').click();
+    assert(
+      doc.getElementById("flagged-list").textContent.includes("teste_android_json"),
+      "Regra importada via Colar JSON deve aparecer na lista"
+    );
+
+    iframe.remove();
+  });
+
+  await test("Full-page options_ui (?mode=full): ativa html.is-fullpage em 720x800", async () => {
+    const iframe = document.createElement("iframe");
+    iframe.style.width = "720px";
+    iframe.style.height = "800px";
+    iframe.style.position = "absolute";
+    iframe.style.left = "-9999px";
+
+    await new Promise((resolve, reject) => {
+      iframe.onload = resolve;
+      iframe.onerror = () => reject(new Error("Falha ao carregar popup.html?mode=full no iframe"));
+      iframe.src = "/src/popup/popup.html?mode=full";
+      document.body.appendChild(iframe);
+    });
+
+    const doc = iframe.contentDocument;
+    await wait(30);
+
+    assert(doc.documentElement.classList.contains("is-fullpage"), "html deve ter classe is-fullpage");
+    assertEqual(doc.title, "XitterWall", "Título deve ser XitterWall");
+
+    iframe.remove();
+  });
+
+  await test("LookupQueue: preserva origem https://api.x.com/graphql capturada", async () => {
+    let seenUrl = "";
+    const mockFetch = async (url) => {
+      seenUrl = String(url);
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({
+          data: {
+            user: {
+              result: {
+                timeline: {
+                  timeline: {
+                    instructions: [{ entries: [] }],
+                  },
+                },
+              },
+            },
+          },
+        }),
+      };
+    };
+
+    const q = NS.createLookupQueue({ minIntervalMs: 5, jitterMs: 0, fetchImpl: mockFetch });
+    q.captureRequestMeta(
+      "https://api.x.com/graphql/mobQid/FollowersYouKnow?variables=%7B%22userId%22%3A%221%22%7D",
+      { authorization: "Bearer test" }
+    );
+    q.enqueue("777", "alvo_mobile");
+    await wait(50);
+
+    assert(
+      seenUrl.startsWith("https://api.x.com/graphql/mobQid/FollowersYouKnow?"),
+      `Origem esperada api.x.com/graphql, obtido: ${seenUrl}`
+    );
+  });
+
+  await test("Android Userscript E2E: stealth, filtro fetch, FAB e bottom-sheet persistem debugMode", async () => {
+    try {
+      localStorage.removeItem("xbf_config_v1");
+      localStorage.removeItem("xbf_stats_v1");
+      localStorage.removeItem("xbf_recent_v1");
+    } catch (_) {
+      // ignore
+    }
+
+    const iframe = document.createElement("iframe");
+    iframe.style.width = "390px";
+    iframe.style.height = "844px";
+    iframe.style.position = "absolute";
+    iframe.style.left = "-9999px";
+
+    await new Promise((resolve, reject) => {
+      iframe.onload = resolve;
+      iframe.onerror = () => reject(new Error("Falha ao carregar userscript_frame.html"));
+      iframe.src = "/tests/userscript_frame.html";
+      document.body.appendChild(iframe);
+    });
+
+    const win = iframe.contentWindow;
+    const doc = iframe.contentDocument;
+    await wait(60);
+
+    assert(win.__XBF_NS__ === undefined, "Userscript não deve vazar globalThis.__XBF_NS__");
+
+    // Fetch real no runner Python é interceptado pelo userscript
+    const resp = await win.fetch("/i/api/graphql/usTest/HomeTimeline");
+    const json = await resp.json();
+    const entries = json.data.home.home_timeline_urt.instructions[0].entries;
+    const ids = entries.map((e) => e.entryId);
+    assert(ids.includes("tweet-1"), "Tweet normal deve permanecer");
+    assert(ids.includes("tweet-3"), "Tweet de amigo deve permanecer");
+    assert(ids.includes("cursor-bottom-12345"), "Cursor deve permanecer");
+    assert(!ids.includes("tweet-2"), "Clickbait de desconhecido deve ser removido pelo userscript");
+    assert(!ids.includes("tweet-6"), "Golpe tigrinho/pix de desconhecido deve ser removido");
+
+    const fab = doc.querySelector(".xbf-us-fab");
+    assert(fab !== null, "FAB mobile .xbf-us-fab deve ser montado");
+    fab.click();
+    await wait(20);
+
+    const drawer = doc.querySelector(".xbf-us-drawer");
+    assert(drawer !== null, "Drawer mobile .xbf-us-drawer deve abrir ao clicar no FAB");
+
+    const debugBtn = Array.from(drawer.querySelectorAll("button")).find((b) => b.textContent === "Debug");
+    assert(debugBtn !== null, "Botão Debug deve existir no drawer");
+    debugBtn.click();
+    await wait(20);
+
+    const savedCfg = JSON.parse(win.localStorage.getItem("xbf_config_v1") || "{}");
+    assertEqual(savedCfg.debugMode, true, "debugMode deve persistir no localStorage");
+
+    // Limpa estado para não vazar entre execuções
+    try {
+      win.localStorage.removeItem("xbf_config_v1");
+      win.localStorage.removeItem("xbf_stats_v1");
+      win.localStorage.removeItem("xbf_recent_v1");
+    } catch (_) {
+      // ignore
+    }
+    iframe.remove();
+  });
+
+  // =========================================================================
   // Finalização e envio para o runner Python
   // =========================================================================
   const passed = results.filter((r) => r.ok).length;

@@ -106,15 +106,17 @@
     if (!tabId || !ext?.action?.setBadgeText) return;
     const count = sessionCountsByTab.get(tabId) || 0;
     try {
-      ext.action.setBadgeText({
+      const p1 = ext.action.setBadgeText({
         tabId,
         text: count > 0 ? (count > 99 ? "99+" : String(count)) : "",
       });
+      if (p1 && typeof p1.catch === "function") p1.catch(() => {});
       if (ext.action.setBadgeBackgroundColor) {
-        ext.action.setBadgeBackgroundColor({
+        const p2 = ext.action.setBadgeBackgroundColor({
           tabId,
           color: cacheConfig.enabled ? "#1d9bf0" : "#536471",
         });
+        if (p2 && typeof p2.catch === "function") p2.catch(() => {});
       }
     } catch (_) {
       // ignore
@@ -125,7 +127,12 @@
     if (!ext?.tabs?.query) return;
     try {
       const tabs = await ext.tabs.query({
-        url: ["https://x.com/*", "https://twitter.com/*"],
+        url: [
+          "https://x.com/*",
+          "https://mobile.x.com/*",
+          "https://twitter.com/*",
+          "https://mobile.twitter.com/*",
+        ],
       });
       for (const tab of tabs || []) {
         if (!tab.id) continue;

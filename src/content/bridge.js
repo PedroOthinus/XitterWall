@@ -7,6 +7,7 @@
   let currentConfig = NS.createDefaultConfig();
   let mainReady = false;
   let bootstrapData = null;
+  let bootstrapTimer = null;
 
   function postToMain(type, payload) {
     try {
@@ -45,9 +46,13 @@
     }
   }
 
-  async function loadBootstrap() {
+  async function loadBootstrap(attempt = 0) {
     const resp = await sendToBg({ type: PROTOCOL.BG.GET_BOOTSTRAP });
     if (resp && resp.ok) {
+      if (bootstrapTimer) {
+        clearTimeout(bootstrapTimer);
+        bootstrapTimer = null;
+      }
       currentConfig = NS.sanitizeConfig(resp.config);
       bootstrapData = {
         config: currentConfig,
@@ -55,6 +60,14 @@
         viewerId: resp.viewerId || null,
       };
       pushBootstrapToMain();
+      return;
+    }
+    const retryDelays = [200, 600, 1500];
+    if (!bootstrapData && attempt < retryDelays.length && !bootstrapTimer) {
+      bootstrapTimer = setTimeout(() => {
+        bootstrapTimer = null;
+        loadBootstrap(attempt + 1);
+      }, retryDelays[attempt]);
     }
   }
 
@@ -70,7 +83,15 @@
         if (bootstrapData) {
           pushBootstrapToMain();
         } else {
-          loadBootstrap();
+          if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && !bootstrapData) {
+        loadBootstrap(0);
+      }
+    });
+  }
+
+  loadBootstrap(0);
         }
         break;
       case PROTOCOL.TO_BRIDGE.TWEET_DECISION:
@@ -142,5 +163,13 @@
     postToMain,
   };
 
-  loadBootstrap();
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && !bootstrapData) {
+        loadBootstrap(0);
+      }
+    });
+  }
+
+  loadBootstrap(0);
 })();

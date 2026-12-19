@@ -15,9 +15,13 @@
 
   function detectXTheme() {
     try {
-      const bodyBg = getComputedStyle(document.body).backgroundColor;
-      const m = bodyBg && bodyBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-      if (!m) return "lights-out";
+      let bg = getComputedStyle(document.body).backgroundColor;
+      let m = bg && bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/);
+      if (!m || (m[4] !== undefined && Number(m[4]) === 0)) {
+        bg = getComputedStyle(document.documentElement).backgroundColor;
+        m = bg && bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/);
+      }
+      if (!m || (m[4] !== undefined && Number(m[4]) === 0)) return "lights-out";
       const r = Number(m[1]);
       const g = Number(m[2]);
       const b = Number(m[3]);
@@ -215,6 +219,9 @@
 
     bar.appendChild(info);
     bar.appendChild(actions);
+    bar.addEventListener("click", (e) => {
+      e.stopPropagation();
+    });
 
     removeDebugBar(container);
     if (article.parentNode === container) {

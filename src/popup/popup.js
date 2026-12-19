@@ -13,8 +13,17 @@
   } = NS;
 
   const ext = getExtApi();
-  const REQUIRED_ORIGINS = ["https://x.com/*", "https://twitter.com/*"];
+  const CORE_ORIGINS = ["https://x.com/*", "https://twitter.com/*"];
+  const MOBILE_CHECK_ORIGINS = ["https://x.com/*", "https://mobile.x.com/*"];
+  const ALL_ORIGINS = [
+    "https://x.com/*",
+    "https://mobile.x.com/*",
+    "https://twitter.com/*",
+    "https://mobile.twitter.com/*",
+  ];
   const expandedPacks = new Set();
+  let isFullPage = false;
+  let isMobile = false;
 
   let state = {
     config: createDefaultConfig(),
@@ -153,9 +162,10 @@
       return;
     }
     try {
+      const checkOrigins = isMobile ? MOBILE_CHECK_ORIGINS : CORE_ORIGINS;
       const granted = await new Promise((resolve) => {
         try {
-          const res = ext.permissions.contains({ origins: REQUIRED_ORIGINS }, (ok) => resolve(ok));
+          const res = ext.permissions.contains({ origins: checkOrigins }, (ok) => resolve(ok));
           if (res && typeof res.then === "function") {
             res.then(resolve).catch(() => resolve(true));
           }
@@ -732,6 +742,26 @@
       });
     });
 
+    // Abrir em tela cheia (Android / popup estreito)
+    const openFullBtn = el("btn-open-fullpage");
+    if (openFullBtn) {
+      openFullBtn.addEventListener("click", () => {
+        const targetUrl = ext?.runtime?.getURL
+          ? ext.runtime.getURL("popup/popup.html?mode=full")
+          : "popup.html?mode=full";
+        if (ext?.tabs?.create) {
+          try {
+            const p = ext.tabs.create({ url: targetUrl });
+            if (p && typeof p.catch === "function") p.catch(() => {});
+          } catch (_) {
+            window.open(targetUrl, "_blank");
+          }
+        } else {
+          window.open(targetUrl, "_blank");
+        }
+      });
+    }
+
     // Permissão Firefox / LibreWolf MV3 (sem await antes para manter user gesture + window.close evita Bug #1798454)
     el("btn-grant-perm").addEventListener("click", () => {
       if (!ext?.permissions?.request) {
@@ -739,7 +769,7 @@
         return;
       }
       try {
-        const res = ext.permissions.request({ origins: REQUIRED_ORIGINS }, (ok) => {
+        const res = ext.permissions.request({ origins: ALL_ORIGINS }, (ok) => {
           if (ok) el("perm-banner").hidden = true;
         });
         if (res && typeof res.then === "function") {
@@ -752,7 +782,7 @@
       } catch (_) {
         // ignore
       }
-      if (typeof globalThis.browser !== "undefined") {
+      if (typeof globalThis.browser !== "undefined" && !isFullPage) {
         window.close();
       }
     });
@@ -871,10 +901,9 @@
       }
     });
 
-    // Export JSON
-    el("btn-export").addEventListener("click", async () => {
+    async function buildExportPayload() {
       const resp = await sendBg({ type: PROTOCOL.BG.EXPORT_DATA });
-      const payload = resp?.ok
+      return resp?.ok
         ? resp.payload
         : {
             app: "XitterWall",
@@ -882,6 +911,51 @@
             exportedAt: new Date().toISOString(),
             config: state.config,
           };
+    }
+
+    async function applyImportPayload(parsed, mode) {
+      if (!parsed || typeof parsed !== "object" || !parsed.config || typeof parsed.config !== "object") {
+        showFeedback("Formato inválido: campo 'config' ausente.", true);
+        return false;
+      }
+      const resp = await sendBg({
+        type: PROTOCOL.BG.IMPORT_DATA,
+        payload: parsed,
+        mode,
+      });
+      if (resp?.ok && resp.config) {
+        state.config = sanitizeConfig(resp.config);
+      } else if (resp && resp.ok === false) {
+        showFeedback(resp.error || "Arquivo JSON inválido.", true);
+        return false;
+      } else {
+        // Fallback local (ex.: popup isolado / testes sem background)
+        const incoming = sanitizeConfig(parsed.config);
+        if (mode === "merge") {
+          const uniq = (a, b) => Array.from(new Set([...(a || []), ...(b || [])]));
+          state.config = sanitizeConfig({
+            ...state.config,
+            flaggedTerms: uniq(state.config.flaggedTerms, incoming.flaggedTerms),
+            interestWhitelist: uniq(state.config.interestWhitelist, incoming.interestWhitelist),
+            trustedAuthors: uniq(state.config.trustedAuthors, incoming.trustedAuthors),
+            blockedAuthors: uniq(state.config.blockedAuthors, incoming.blockedAuthors),
+          });
+        } else {
+          state.config = incoming;
+        }
+      }
+      renderAll();
+      showFeedback(
+        mode === "merge"
+          ? "Backup mesclado com sucesso."
+          : "Configuração substituída com sucesso."
+      );
+      return true;
+    }
+
+    // Export JSON
+    el("btn-export").addEventListener("click", async () => {
+      const payload = await buildExportPayload();
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -890,9 +964,62 @@
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
       showFeedback("Backup exportado com sucesso.");
     });
+
+    // Copiar / Colar JSON (ideal para Android onde o seletor de arquivo fecha o popup)
+    el("btn-copy-json").addEventListener("click", async () => {
+      const payload = await buildExportPayload();
+      const text = JSON.stringify(payload, null, 2);
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+        }
+        showFeedback("Backup JSON copiado para a área de transferência.");
+      } catch (_) {
+        showFeedback("Não foi possível copiar automaticamente.", true);
+      }
+    });
+
+    el("btn-toggle-paste-json").addEventListener("click", () => {
+      const box = el("paste-import-box");
+      box.hidden = !box.hidden;
+      if (!box.hidden) {
+        el("input-import-json").focus();
+      }
+    });
+
+    const handlePasteImport = async (mode) => {
+      const input = el("input-import-json");
+      const raw = input.value.trim();
+      if (!raw) {
+        showFeedback("Cole o JSON antes de importar.", true);
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        const ok = await applyImportPayload(parsed, mode);
+        if (ok) {
+          input.value = "";
+          el("paste-import-box").hidden = true;
+        }
+      } catch (_) {
+        showFeedback("JSON inválido. Verifique o conteúdo colado.", true);
+      }
+    };
+
+    el("btn-paste-merge").addEventListener("click", () => handlePasteImport("merge"));
+    el("btn-paste-replace").addEventListener("click", () => handlePasteImport("replace"));
 
     // Import JSON
     el("btn-import-merge").addEventListener("click", () => {
@@ -910,22 +1037,7 @@
       try {
         const text = await file.text();
         const parsed = JSON.parse(text);
-        const resp = await sendBg({
-          type: PROTOCOL.BG.IMPORT_DATA,
-          payload: parsed,
-          mode: pendingImportMode,
-        });
-        if (!resp?.ok) {
-          showFeedback(resp?.error || "Arquivo JSON inválido.", true);
-          return;
-        }
-        state.config = sanitizeConfig(resp.config);
-        renderAll();
-        showFeedback(
-          pendingImportMode === "merge"
-            ? "Backup mesclado com sucesso."
-            : "Configuração substituída com sucesso."
-        );
+        await applyImportPayload(parsed, pendingImportMode);
       } catch (_) {
         showFeedback("Erro ao ler arquivo JSON.", true);
       }
@@ -943,6 +1055,15 @@
   }
 
   async function init() {
+    const urlParams = new URLSearchParams(window.location.search);
+    isFullPage = urlParams.get("mode") === "full";
+    const isAndroidUa = /Android/i.test(navigator.userAgent || "");
+    const isCoarsePointer =
+      typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    isMobile = isAndroidUa || isCoarsePointer || (window.innerWidth > 0 && window.innerWidth < 412);
+    document.documentElement.classList.toggle("is-fullpage", isFullPage);
+    document.documentElement.classList.toggle("is-mobile", isMobile);
+
     bindEvents();
     renderAll(); // renderização imediata para zero flash de área vazia
     await checkHostPermissions();

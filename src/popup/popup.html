@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>XitterWall</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
@@ -25,6 +26,14 @@
       </div>
     </div>
     <div class="header-controls">
+      <button id="btn-open-fullpage" type="button" class="icon-btn mobile-only-btn" title="Abrir em tela cheia" aria-label="Abrir em tela cheia">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 3 21 3 21 9"></polyline>
+          <polyline points="9 21 3 21 3 15"></polyline>
+          <line x1="21" y1="3" x2="14" y2="10"></line>
+          <line x1="3" y1="21" x2="10" y2="14"></line>
+        </svg>
+      </button>
       <label class="debug-pill" title="Em vez de remover tweets, exibe uma barra discreta com [Ver] e [Confiar]">
         <input id="toggle-debug" type="checkbox" />
         <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -254,6 +263,17 @@
         <button id="btn-import-replace" type="button" class="btn-secondary">Importar (Substituir)</button>
         <button id="btn-clear-cache" type="button" class="btn-danger">Limpar Cache Grafo</button>
       </div>
+      <div class="clipboard-row">
+        <button id="btn-copy-json" type="button" class="btn-secondary btn-xs">Copiar JSON</button>
+        <button id="btn-toggle-paste-json" type="button" class="btn-secondary btn-xs">Colar JSON</button>
+      </div>
+      <div id="paste-import-box" class="paste-import-box" hidden>
+        <textarea id="input-import-json" rows="4" placeholder="Cole aqui o backup JSON do XitterWall..."></textarea>
+        <div class="paste-import-actions">
+          <button id="btn-paste-merge" type="button" class="btn-primary btn-xs">Mesclar</button>
+          <button id="btn-paste-replace" type="button" class="btn-secondary btn-xs">Substituir</button>
+        </div>
+      </div>
       <input id="file-import" type="file" accept="application/json,.json" hidden />
       <div id="config-feedback" class="config-feedback" hidden></div>
 
@@ -261,7 +281,7 @@
         <div class="diag-row"><span>Cache 1º grau</span><strong id="diag-deg1">0</strong></div>
         <div class="diag-row"><span>Cache 2º grau</span><strong id="diag-deg2">0</strong></div>
         <div class="diag-row"><span>Status Lookup</span><strong id="diag-lookup">standby</strong></div>
-        <div class="diag-row"><span>Versão</span><strong>1.1.0</strong></div>
+        <div class="diag-row"><span>Versão</span><strong>1.2.0</strong></div>
       </div>
     </section>
   </main>

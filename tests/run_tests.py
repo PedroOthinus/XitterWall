@@ -242,6 +242,52 @@ def test_real_webextension_load() -> tuple[bool, str]:
         shutil.rmtree(profile_dir, ignore_errors=True)
 
 
+def test_android_artifacts() -> tuple[bool, str]:
+    ff_manifest_path = ROOT / "dist" / "firefox" / "manifest.json"
+    ch_manifest_path = ROOT / "dist" / "chrome" / "manifest.json"
+    us_path = ROOT / "dist" / "xitterwall-android.user.js"
+
+    if not ff_manifest_path.is_file():
+        return False, "dist/firefox/manifest.json ausente"
+    if not ch_manifest_path.is_file():
+        return False, "dist/chrome/manifest.json ausente"
+    if not us_path.is_file():
+        return False, "dist/xitterwall-android.user.js ausente"
+
+    ff = json.loads(ff_manifest_path.read_text(encoding="utf-8"))
+    gecko_android = ff.get("browser_specific_settings", {}).get("gecko_android", {})
+    if gecko_android.get("strict_min_version") != "128.0":
+        return False, f"gecko_android.strict_min_version inválido: {gecko_android}"
+    if ff.get("options_ui", {}).get("page") != "popup/popup.html?mode=full":
+        return False, f"options_ui.page inválido no Firefox: {ff.get('options_ui')}"
+    for host in ("https://mobile.x.com/*", "https://mobile.twitter.com/*"):
+        if host not in ff.get("host_permissions", []):
+            return False, f"{host} ausente em Firefox host_permissions"
+
+    ch = json.loads(ch_manifest_path.read_text(encoding="utf-8"))
+    if "browser_specific_settings" in ch:
+        return False, "browser_specific_settings não deve existir no dist/chrome/manifest.json"
+    if ch.get("background", {}).get("service_worker") != "background/serviceWorker.js":
+        return False, "background.service_worker inválido no Chrome"
+    if ch.get("options_ui", {}).get("page") != "popup/popup.html?mode=full":
+        return False, f"options_ui.page inválido no Chrome: {ch.get('options_ui')}"
+    for host in ("https://mobile.x.com/*", "https://mobile.twitter.com/*"):
+        if host not in ch.get("host_permissions", []):
+            return False, f"{host} ausente em Chrome host_permissions"
+
+    us_text = us_path.read_text(encoding="utf-8")
+    for token in (
+        "@run-at       document-start",
+        "@match        https://mobile.x.com/*",
+        "@match        https://mobile.twitter.com/*",
+        f"@version      {ff.get('version')}",
+    ):
+        if token not in us_text:
+            return False, f"Token ausente no userscript: {token}"
+
+    return True, f"Manifests Firefox/Chrome + userscript v{ff.get('version')} OK"
+
+
 def main() -> int:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), HarnessHandler)
     port = server.server_address[1]
@@ -270,10 +316,13 @@ def main() -> int:
                 line += f" -> {item.get('error', '')}"
             print(line)
 
+        art_ok, art_msg = test_android_artifacts()
+        print(f"  [{'PASS' if art_ok else 'FAIL'}] Android Artifacts & Manifests: {art_msg}")
+
         ext_ok, ext_msg = test_real_webextension_load()
         print(f"  [{'PASS' if ext_ok else 'FAIL'}] WebExtension Load (Marionette dist/firefox): {ext_msg}")
 
-        total_ok = (TEST_REPORT["failed"] == 0) and ext_ok
+        total_ok = (TEST_REPORT["failed"] == 0) and art_ok and ext_ok
         return 0 if total_ok else 1
     finally:
         if proc is not None and proc.poll() is None:

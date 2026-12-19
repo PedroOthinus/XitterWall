@@ -12,6 +12,7 @@
   <p>
     <img src="https://img.shields.io/badge/Chrome%20%C2%B7%20Brave%20%C2%B7%20Edge-Compat%C3%ADvel-4285F4?style=flat-square" alt="Chrome Brave Edge" />
     <img src="https://img.shields.io/badge/Firefox%20%C2%B7%20LibreWolf-Compat%C3%ADvel-FF7139?style=flat-square" alt="Firefox and LibreWolf" />
+    <img src="https://img.shields.io/badge/Android-Compat%C3%ADvel-3DDC84?style=flat-square" alt="Android" />
     <img src="https://img.shields.io/badge/100%25-Gratuito-10B981?style=flat-square" alt="100% Gratuito" />
     <img src="https://img.shields.io/badge/Privacidade-100%25%20Local-A78BFA?style=flat-square" alt="Privacidade Local" />
     <img src="https://img.shields.io/badge/C%C3%B3digo%20Aberto-MIT-64748B?style=flat-square" alt="MIT License" />
@@ -96,8 +97,9 @@ Para um post ser escondido, ele precisa **passar por 3 travas ao mesmo tempo**. 
 ## 📥 Como instalar
 
 Baixe o arquivo para o seu navegador na página de **[Downloads / Releases](https://github.com/PedroOthinus/XitterWall/releases/latest)**:
-- **`xitterwall-chrome.zip`** → para **Chrome, Brave, Edge, Vivaldi e Opera**
-- **`xitterwall-firefox.xpi`** → para **LibreWolf e Firefox**
+- **`xitterwall-chrome.zip`** → para **Chrome, Brave, Edge, Vivaldi e Opera** (desktop e Android Chromium)
+- **`xitterwall-firefox.xpi`** → para **LibreWolf e Firefox** (desktop e Android Gecko)
+- **`xitterwall-android.user.js`** → para **navegadores Android com Userscripts** (Via, Cromite, Soul, AdGuard, Tampermonkey/Violentmonkey)
 
 ### No Chrome, Brave, Edge, Vivaldi ou Opera
 1. Baixe o arquivo **`xitterwall-chrome.zip`**.
@@ -115,6 +117,26 @@ Baixe o arquivo para o seu navegador na página de **[Downloads / Releases](http
 > **Dica:** por padrão, o Firefox só mantém extensões *permanentes* quando elas são assinadas pela Mozilla. No modo temporário acima, basta recarregar se fechar o navegador — já no LibreWolf ou no Firefox Developer/Nightly é possível usar extensões `.xpi` locais de forma definitiva.
 
 > **Se aparecer um aviso amarelo no topo da extensão** dizendo que a permissão está pendente, basta clicar em **Ativar** e confirmar o acesso ao `x.com`.
+
+### No Android
+> 📘 **[Ver tutorial completo passo a passo para Android →](docs/ANDROID.md)**
+
+Você tem 3 formas de usar o XitterWall no celular, dependendo do seu navegador:
+
+1. **Firefox para Android, Fennec, IronFox, Iceraven ou Waterfox**
+   - Baixe o arquivo **`xitterwall-firefox.xpi`**.
+   - Em navegadores que permitem instalar `.xpi` local/temporário ou assinados (como Firefox Nightly, Iceraven ou Waterfox), instale o arquivo e, se o aviso amarelo aparecer ao abrir a extensão, toque em **Ativar** para liberar o acesso ao `x.com` / `mobile.x.com`.
+   - Use o ícone de **Tela cheia** no topo do painel (ou as opções da extensão) para editar suas regras com conforto no celular.
+
+2. **Edge Android, Lemur, Mises ou Quetta (Chromium)**
+   - Baixe o arquivo **`xitterwall-chrome.zip`**.
+   - Descompacte em uma pasta no celular, abra a página de extensões do navegador (`chrome://extensions` ou menu de extensões), ative o **Modo do desenvolvedor** e carregue a pasta descompactada.
+
+3. **Via Browser, Cromite, Soul, AdGuard ou Tampermonkey/Violentmonkey (Userscript)**
+   - Baixe ou importe o arquivo **`xitterwall-android.user.js`**.
+   - Ao abrir `x.com` ou `mobile.x.com`, aparecerá um botão flutuante com o ícone de escudo no canto inferior direito (acima da barra do X). Toque nele para abrir o painel mobile, ativar packs, modo Debug, whitelist e backup.
+
+> **Dica de sincronização:** na aba **Config → Copiar JSON / Colar JSON** (ou **Backup** no userscript), você pode copiar suas regras do PC e colar no Android em segundos, sem precisar depender do seletor de arquivos do celular.
 
 ### 🚀 Primeiros 2 minutos de uso
 1. **Ligue o botão Debug** no topo da extensão durante os primeiros dias: assim você acompanha o que está sendo escondido e pode clicar em **Confiar** sempre que quiser abrir exceção.
@@ -167,14 +189,14 @@ git clone https://github.com/PedroOthinus/XitterWall.git
 cd XitterWall
 python3 scripts/package.py
 ```
-Gera `dist/chrome/` (`dist/xitterwall-chrome.zip`) e `dist/firefox/` (`dist/xitterwall-firefox.xpi`).
+Gera `dist/chrome/` (`dist/xitterwall-chrome.zip`), `dist/firefox/` (`dist/xitterwall-firefox.xpi`) e `dist/xitterwall-android.user.js`.
 
 ### Rodar a suíte de testes (Firefox headless real)
 ```bash
 python3 scripts/package.py
 python3 tests/run_tests.py
 ```
-Valida 21 testes unitários/integração (incluindo benchmark `< 1ms/tweet`, `IndexedDB` real, `fetch`/`XHR`, DOM aninhado do X e UI do popup) + instalação real da WebExtension via Marionette.
+Valida 25 testes unitários/integração (incluindo benchmark `< 1ms/tweet`, `IndexedDB` real, `fetch`/`XHR`, DOM aninhado do X, UI do popup desktop/mobile/full-page, origem `api.x.com` e E2E do userscript Android) + validação de manifests/artefatos + instalação real da WebExtension via Marionette.
 
 </details>
 
