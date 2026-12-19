@@ -77,32 +77,35 @@ def generate_hero_banner() -> Path:
 
     font_tag = pick_font(bold_candidates, 16)
     font_title = pick_font(bold_candidates, 74)
-    font_sub = pick_font(reg_candidates, 25)
+    font_sub = pick_font(reg_candidates, 22)
     font_pill = pick_font(bold_candidates, 16)
 
     tx = 304
 
-    # Eyebrow tag
-    draw.rounded_rectangle([tx, 76, tx + 196, 108], radius=16, fill=(29, 155, 240, 36), outline=(56, 189, 248, 90), width=1)
-    draw.text((tx + 18, 83), "MANIFEST V3  •  v1.1.0", font=font_tag, fill=(125, 211, 252, 255))
+    # Eyebrow tag (largura dinâmica para não cortar o texto)
+    tag_text = "EXTENSÃO GRATUITA  •  v1.1.0"
+    tag_bbox = draw.textbbox((0, 0), tag_text, font=font_tag)
+    tag_w = (tag_bbox[2] - tag_bbox[0]) + 36
+    draw.rounded_rectangle([tx, 76, tx + tag_w, 108], radius=16, fill=(29, 155, 240, 36), outline=(56, 189, 248, 90), width=1)
+    draw.text((tx + 18, 83), tag_text, font=font_tag, fill=(125, 211, 252, 255))
 
     # Título principal
     draw.text((tx, 118), "XitterWall", font=font_title, fill=(241, 245, 249, 255))
 
     # Subtítulo
     draw.text(
-        (tx, 208),
-        "Firewall inteligente contra clickbait e ragebait no X (Twitter).",
+        (tx, 210),
+        "Limpe clickbait e tretas do X sem esconder posts de amigos ou do que você gosta.",
         font=font_sub,
         fill=(182, 194, 210, 255),
     )
 
     # 4 Pílulas de destaque
     pills = [
-        ("< 1ms / tweet", (16, 185, 129)),
-        ("Zero Flicker", (56, 189, 248)),
-        ("Bolha 1º & 2º Grau", (167, 139, 250)),
-        ("100% Local", (245, 158, 11)),
+        ("Sem Clickbait", (16, 185, 129)),
+        ("Protege sua Bolha", (56, 189, 248)),
+        ("Rápido e Invisível", (167, 139, 250)),
+        ("100% Privado", (245, 158, 11)),
     ]
     px = tx
     py = 266
