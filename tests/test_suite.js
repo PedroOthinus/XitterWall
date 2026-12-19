@@ -276,6 +276,108 @@
   });
 
   // =========================================================================
+  // 7. DOM Controller: Modo Debug (preserva cellInnerDiv, [Ver], [Confiar])
+  // =========================================================================
+  await test("DOM Controller: preserva cellInnerDiv, renderiza barra discreta e [Ver]/[Confiar] funcionam", async () => {
+    const feed = document.getElementById("mock-feed");
+    feed.textContent = "";
+
+    const makeCell = (id, handle, text) => {
+      const cell = document.createElement("div");
+      cell.setAttribute("data-testid", "cellInnerDiv");
+      const article = document.createElement("article");
+      article.setAttribute("data-testid", "tweet");
+      article.style.padding = "14px";
+      article.style.borderBottom = "1px solid #2f3336";
+      const link = document.createElement("a");
+      link.setAttribute("href", `/${handle}/status/${id}`);
+      link.textContent = `@${handle}`;
+      const p = document.createElement("p");
+      p.textContent = text;
+      article.appendChild(link);
+      article.appendChild(p);
+      cell.appendChild(article);
+      return cell;
+    };
+
+    const cell1 = makeCell("5001", "rage_user", "Voce nao vai acreditar nisso!");
+    const cell2 = makeCell("5002", "rage_user", "Outro clickbait do mesmo autor");
+    feed.appendChild(cell1);
+    feed.appendChild(cell2);
+
+    let trustedHandle = null;
+    const origNS = window.__TEST_LIVE_NS__;
+    origNS.bridge = {
+      trustAuthor: async (h) => {
+        trustedHandle = h;
+        const nextCfg = NS.createDefaultConfig();
+        nextCfg.debugMode = true;
+        nextCfg.trustedAuthors = [h];
+        NS.domController.onConfigUpdate(nextCfg);
+        return { ok: true, config: nextCfg };
+      },
+    };
+
+    const cfg = NS.createDefaultConfig();
+    cfg.debugMode = true;
+    NS.domController.onConfigUpdate(cfg);
+
+    NS.domController.handleDecision({
+      tweetId: "5001",
+      action: "hide",
+      matchedRule: { raw: "voce nao vai acreditar", source: "clickbait" },
+      matchLocation: "main",
+      targetAuthor: { userId: "777", screenName: "rage_user" },
+      reason: "Fora da bolha",
+    });
+    NS.domController.handleDecision({
+      tweetId: "5002",
+      action: "hide",
+      matchedRule: { raw: "voce nao vai acreditar", source: "clickbait" },
+      matchLocation: "main",
+      targetAuthor: { userId: "777", screenName: "rage_user" },
+      reason: "Fora da bolha",
+    });
+
+    assert(document.body.contains(cell1), "cellInnerDiv nunca deve ser removido do DOM");
+    const bar1 = cell1.querySelector(".xbf-debug-bar");
+    const art1 = cell1.querySelector('article[data-testid="tweet"]');
+    assert(bar1 !== null, "Barra discreta deve aparecer no Modo Debug");
+    assertEqual(art1.getAttribute("data-xbf-hidden"), "true", "article deve ficar oculto inicialmente");
+
+    // Clica em [Ver]
+    const revealBtn = bar1.querySelector(".xbf-btn-reveal");
+    revealBtn.click();
+    assert(art1.getAttribute("data-xbf-hidden") === null, "Clicar em [Ver] deve revelar o article");
+    assertEqual(revealBtn.textContent, "Ocultar", "Texto do botão deve virar Ocultar");
+
+    // Clica em [Confiar @rage_user]
+    const trustBtn = bar1.querySelector(".xbf-btn-trust");
+    trustBtn.click();
+    await wait(30);
+    assertEqual(trustedHandle, "rage_user", "Bridge deve receber trustAuthor");
+    assertEqual(document.querySelectorAll(".xbf-debug-bar").length, 0, "Todas as barras do autor devem sumir");
+    assert(
+      cell2.querySelector('article[data-testid="tweet"]').getAttribute("data-xbf-hidden") === null,
+      "Segundo tweet do autor confiado deve ser revelado"
+    );
+  });
+
+  // =========================================================================
+  // 8. Popup UI: validação de regras, packs e testador ao vivo
+  // =========================================================================
+  await test("DOM Controller: detecção de tema X (lights-out / dim / light)", () => {
+    const orig = document.body.style.backgroundColor;
+    document.body.style.backgroundColor = "rgb(0, 0, 0)";
+    assertEqual(NS.domController.detectXTheme(), "lights-out", "Tema Lights Out");
+    document.body.style.backgroundColor = "rgb(21, 32, 43)";
+    assertEqual(NS.domController.detectXTheme(), "dim", "Tema Dim");
+    document.body.style.backgroundColor = "rgb(255, 255, 255)";
+    assertEqual(NS.domController.detectXTheme(), "light", "Tema Light");
+    document.body.style.backgroundColor = orig;
+  });
+
+  // =========================================================================
   // Finalização e envio para o runner Python
   // =========================================================================
   const passed = results.filter((r) => r.ok).length;

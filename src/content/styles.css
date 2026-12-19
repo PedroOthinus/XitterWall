@@ -1,0 +1,202 @@
+/* X-BubbleFilter — Estilos nativos para barra discreta (Modo Debug) e estado pendente */
+
+:root,
+[data-xbf-theme="lights-out"] {
+  --xbf-bg: #0f1419;
+  --xbf-bg-hover: #161c22;
+  --xbf-border: #2f3336;
+  --xbf-text: #e7e9ea;
+  --xbf-muted: #71767b;
+  --xbf-accent: #1d9bf0;
+  --xbf-accent-soft: rgba(29, 155, 240, 0.14);
+  --xbf-btn-bg: rgba(239, 243, 244, 0.08);
+  --xbf-btn-hover: rgba(239, 243, 244, 0.16);
+  --xbf-btn-text: #e7e9ea;
+  --xbf-warn: #ffd400;
+  --xbf-ok: #00ba7c;
+}
+
+[data-xbf-theme="dim"] {
+  --xbf-bg: #192734;
+  --xbf-bg-hover: #22303c;
+  --xbf-border: #38444d;
+  --xbf-text: #f7f9f9;
+  --xbf-muted: #8b98a5;
+  --xbf-accent: #1d9bf0;
+  --xbf-accent-soft: rgba(29, 155, 240, 0.16);
+  --xbf-btn-bg: rgba(247, 249, 249, 0.09);
+  --xbf-btn-hover: rgba(247, 249, 249, 0.18);
+  --xbf-btn-text: #f7f9f9;
+}
+
+[data-xbf-theme="light"] {
+  --xbf-bg: #f7f9f9;
+  --xbf-bg-hover: #eff3f4;
+  --xbf-border: #eff3f4;
+  --xbf-text: #0f1419;
+  --xbf-muted: #536471;
+  --xbf-accent: #1d9bf0;
+  --xbf-accent-soft: rgba(29, 155, 240, 0.12);
+  --xbf-btn-bg: rgba(15, 20, 25, 0.06);
+  --xbf-btn-hover: rgba(15, 20, 25, 0.12);
+  --xbf-btn-text: #0f1419;
+}
+
+/* Ocultação segura sem remover cellInnerDiv da lista virtualizada */
+article[data-xbf-hidden="true"] {
+  display: none !important;
+}
+
+/* Estado pendente (aguardando lookup de 2º grau) — zero flicker */
+div[data-xbf-pending="true"] > article,
+article[data-xbf-pending="true"] {
+  display: none !important;
+}
+
+/* Barra discreta do Modo Debug */
+.xbf-debug-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 14px;
+  background: var(--xbf-bg);
+  border-bottom: 1px solid var(--xbf-border);
+  color: var(--xbf-muted);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 13px;
+  line-height: 1.35;
+  box-sizing: border-box;
+  transition: background-color 120ms ease;
+}
+
+.xbf-debug-bar:hover {
+  background: var(--xbf-bg-hover);
+}
+
+.xbf-debug-bar[data-xbf-revealed="true"] {
+  border-bottom-color: transparent;
+  background: var(--xbf-accent-soft);
+}
+
+.xbf-debug-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.xbf-debug-icon {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  color: var(--xbf-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.xbf-debug-text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.xbf-debug-brand {
+  color: var(--xbf-text);
+  font-weight: 600;
+}
+
+.xbf-debug-sep {
+  margin: 0 5px;
+  opacity: 0.5;
+}
+
+.xbf-debug-rule {
+  color: var(--xbf-accent);
+  font-weight: 500;
+}
+
+.xbf-debug-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--xbf-btn-bg);
+  color: var(--xbf-text);
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.xbf-debug-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.xbf-btn {
+  appearance: none;
+  border: 1px solid var(--xbf-border);
+  background: var(--xbf-btn-bg);
+  color: var(--xbf-btn-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.xbf-btn:hover {
+  background: var(--xbf-btn-hover);
+}
+
+.xbf-btn-trust {
+  border-color: rgba(29, 155, 240, 0.35);
+  color: var(--xbf-accent);
+}
+
+.xbf-btn-trust:hover {
+  background: var(--xbf-accent-soft);
+}
+
+/* Toast discreto ao confiar em um autor */
+.xbf-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 99999;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: var(--xbf-accent);
+  color: #ffffff;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.xbf-toast[data-visible="true"] {
+  opacity: 1;
+}
+
+@media (max-width: 520px) {
+  .xbf-debug-bar {
+    flex-wrap: wrap;
+    padding: 8px 10px;
+  }
+  .xbf-debug-text {
+    white-space: normal;
+  }
+}

@@ -3,9 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <title>X-BubbleFilter Test Harness</title>
+  <link rel="stylesheet" href="/src/content/styles.css" />
 </head>
 <body style="background:#000;color:#e7e9ea;font-family:sans-serif;padding:24px;">
   <h1>X-BubbleFilter Test Harness</h1>
+  <div id="mock-feed" style="max-width:600px;margin:16px 0;border:1px solid #2f3336;border-radius:12px;overflow:hidden;"></div>
   <pre id="results">Running...</pre>
 
   <!-- Core scripts -->
@@ -15,6 +17,7 @@
   <script src="/src/core/matcher.js"></script>
   <script src="/src/core/parser.js"></script>
   <script src="/src/core/pipeline.js"></script>
+  <script src="/src/content/domController.js"></script>
   <script src="/src/injected/lookupQueue.js"></script>
 
   <!-- Fixtures -->
@@ -22,9 +25,9 @@
 
   <!-- Interceptor (remove globalThis.__XBF_NS__ após bootstrap!) -->
   <script>
-    // Salva referência apenas para o harness testar os módulos core diretamente;
-    // também verificamos que window.__XBF_NS__ foi removido pelo interceptor!
+    // Salva referência direta ao namespace do ISOLATED world para os testes de DOM Controller
     window.__TEST_NS_SNAPSHOT__ = Object.assign({}, globalThis.__XBF_NS__);
+    window.__TEST_LIVE_NS__ = globalThis.__XBF_NS__;
   </script>
   <script src="/src/injected/interceptor.js"></script>
 

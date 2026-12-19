@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>X-BubbleFilter</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div id="perm-banner" class="perm-banner" hidden>
+    <span>Permissão pendente para filtrar no X.com</span>
+    <button id="btn-grant-perm" type="button" class="btn-primary btn-xs">Ativar</button>
+  </div>
+
+  <header class="app-header">
+    <div class="brand">
+      <img src="../icons/icon-32.png" alt="X-BubbleFilter" class="brand-icon" />
+      <div class="brand-meta">
+        <span class="brand-title">X-BubbleFilter</span>
+        <span id="status-subtitle" class="brand-subtitle">Filtro ativo</span>
+      </div>
+    </div>
+    <div class="header-controls">
+      <label class="toggle-chip" title="Em vez de remover tweets, exibe uma barra discreta com [Ver] e [Confiar]">
+        <input id="toggle-debug" type="checkbox" />
+        <span>Debug</span>
+      </label>
+      <label class="switch" title="Ligar/Desligar filtro">
+        <input id="toggle-enabled" type="checkbox" checked />
+        <span class="slider"></span>
+      </label>
+    </div>
+  </header>
+
+  <section class="metrics-strip">
+    <div class="metric">
+      <span id="stat-session" class="metric-value">0</span>
+      <span class="metric-label">Sessão</span>
+    </div>
+    <div class="metric">
+      <span id="stat-total" class="metric-value">0</span>
+      <span class="metric-label">Total</span>
+    </div>
+    <div class="metric">
+      <span id="stat-bubble" class="metric-value">0</span>
+      <span class="metric-label">Bolha</span>
+    </div>
+    <div class="metric">
+      <span id="stat-lookup" class="metric-value metric-ok">OK</span>
+      <span class="metric-label">2º Grau</span>
+    </div>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button type="button" class="tab active" data-tab="filters" role="tab">Filtros</button>
+    <button type="button" class="tab" data-tab="bubble" role="tab">Bolha</button>
+    <button type="button" class="tab" data-tab="recent" role="tab">Recentes</button>
+    <button type="button" class="tab" data-tab="config" role="tab">Config</button>
+  </nav>
+
+  <main class="tab-content">
+    <!-- ABA 1: FILTROS -->
+    <section id="tab-filters" class="panel active">
+      <div class="section-header">
+        <h2 class="section-title">Packs Curados</h2>
+      </div>
+      <div id="packs-list" class="packs-list"></div>
+
+      <div class="section-header" style="margin-top:14px;">
+        <h2 class="section-title">Regras Personalizadas</h2>
+      </div>
+      <p class="helper-text">
+        Suporta palavra, <code>co-ocorrencia + termo</code>, <code>(a|b)</code>, <code>wild*</code> ou <code>/regex/i</code>.
+      </p>
+      <div class="input-row">
+        <input id="input-flagged" type="text" placeholder="Ex: (homem|mulher) + conta" autocomplete="off" />
+        <button id="btn-add-flagged" type="button" class="btn-primary">Adicionar</button>
+      </div>
+      <div id="flagged-error" class="inline-error" hidden></div>
+      <div id="flagged-list" class="chip-list"></div>
+    </section>
+
+    <!-- ABA 2: INTERESSES & BOLHA -->
+    <section id="tab-bubble" class="panel">
+      <div class="section-header">
+        <h2 class="section-title">Whitelist de Interesses</h2>
+      </div>
+      <p class="helper-text">Tweets sobre esses temas nunca são ocultados.</p>
+      <div class="input-row">
+        <input id="input-whitelist" type="text" placeholder="Ex: linux, programacao, games" autocomplete="off" />
+        <button id="btn-add-whitelist" type="button" class="btn-primary">Adicionar</button>
+      </div>
+      <div id="whitelist-list" class="chip-list"></div>
+      <div class="starter-row">
+        <span class="starter-label">Sugestões:</span>
+        <div id="whitelist-starters" class="starter-chips"></div>
+      </div>
+
+      <div class="section-header" style="margin-top:14px;">
+        <h2 class="section-title">Bolha de Confiança</h2>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div class="setting-title">Mín. conexões em comum (2º grau)</div>
+          <div class="setting-desc">0 desativa 2º grau (apenas 1º grau).</div>
+        </div>
+        <div class="stepper">
+          <button id="btn-mutual-dec" type="button" class="stepper-btn">−</button>
+          <span id="val-min-mutuals" class="stepper-val">1</span>
+          <button id="btn-mutual-inc" type="button" class="stepper-btn">+</button>
+        </div>
+      </div>
+      <label class="switch-row">
+        <span>Confiar em quem eu sigo (1º grau)</span>
+        <input id="toggle-trust-following" type="checkbox" />
+      </label>
+      <label class="switch-row">
+        <span>Confiar em quem me segue</span>
+        <input id="toggle-trust-followers" type="checkbox" />
+      </label>
+      <label class="switch-row">
+        <span>Checar autor do Quote Tweet (evita dunk)</span>
+        <input id="toggle-check-quote" type="checkbox" />
+      </label>
+      <label class="switch-row">
+        <span>Usar lookup ativo 2º grau (com rate-limit)</span>
+        <input id="toggle-active-lookup" type="checkbox" />
+      </label>
+
+      <div class="section-header" style="margin-top:14px;">
+        <h2 class="section-title">Autores Confiáveis (@)</h2>
+      </div>
+      <div class="input-row">
+        <input id="input-trusted" type="text" placeholder="Ex: @fulano_dev" autocomplete="off" />
+        <button id="btn-add-trusted" type="button" class="btn-primary">Confiar</button>
+      </div>
+      <div id="trusted-list" class="chip-list"></div>
+    </section>
+
+    <!-- ABA 3: RECENTES & TESTADOR -->
+    <section id="tab-recent" class="panel">
+      <div class="section-header">
+        <h2 class="section-title">Testador ao Vivo</h2>
+      </div>
+      <textarea id="tester-input" rows="2" placeholder="Cole um tweet aqui para testar suas regras em <1ms..."></textarea>
+      <div class="tester-controls">
+        <label class="inline-check">
+          <input id="tester-following" type="checkbox" />
+          <span>Simular autor seguido (1º grau)</span>
+        </label>
+        <button id="btn-run-test" type="button" class="btn-primary btn-xs">Testar</button>
+      </div>
+      <div id="tester-result" class="tester-result" hidden></div>
+
+      <div class="section-header" style="margin-top:14px;">
+        <h2 class="section-title">Últimos Ocultados</h2>
+        <button id="btn-reset-recent" type="button" class="btn-link">Limpar</button>
+      </div>
+      <div id="recent-list" class="recent-list"></div>
+    </section>
+
+    <!-- ABA 4: CONFIG -->
+    <section id="tab-config" class="panel">
+      <div class="section-header">
+        <h2 class="section-title">Superfícies Filtradas</h2>
+      </div>
+      <div id="surfaces-list" class="surfaces-list"></div>
+
+      <div class="section-header" style="margin-top:14px;">
+        <h2 class="section-title">Backup &amp; Portabilidade</h2>
+      </div>
+      <div class="action-grid">
+        <button id="btn-export" type="button" class="btn-secondary">Exportar JSON</button>
+        <button id="btn-import-merge" type="button" class="btn-secondary">Importar (Mesclar)</button>
+        <button id="btn-import-replace" type="button" class="btn-secondary">Importar (Substituir)</button>
+        <button id="btn-clear-cache" type="button" class="btn-danger">Limpar Cache Grafo</button>
+      </div>
+      <input id="file-import" type="file" accept="application/json,.json" hidden />
+      <div id="config-feedback" class="config-feedback" hidden></div>
+
+      <div class="diag-box">
+        <div class="diag-row"><span>Cache 1º grau</span><strong id="diag-deg1">0</strong></div>
+        <div class="diag-row"><span>Cache 2º grau</span><strong id="diag-deg2">0</strong></div>
+        <div class="diag-row"><span>Status Lookup</span><strong id="diag-lookup">standby</strong></div>
+        <div class="diag-row"><span>Versão</span><strong>1.0.0</strong></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="../core/constants.js"></script>
+  <script src="../core/presets.js"></script>
+  <script src="../core/normalizer.js"></script>
+  <script src="../core/matcher.js"></script>
+  <script src="../core/pipeline.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
