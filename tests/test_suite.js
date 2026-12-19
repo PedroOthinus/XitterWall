@@ -364,7 +364,7 @@
   });
 
   // =========================================================================
-  // 8. Popup UI: validação de regras, packs e testador ao vivo
+  // 8. Popup UI / Tema X
   // =========================================================================
   await test("DOM Controller: detecção de tema X (lights-out / dim / light)", () => {
     const orig = document.body.style.backgroundColor;
@@ -375,6 +375,124 @@
     document.body.style.backgroundColor = "rgb(255, 255, 255)";
     assertEqual(NS.domController.detectXTheme(), "light", "Tema Light");
     document.body.style.backgroundColor = orig;
+  });
+
+  // =========================================================================
+  // 9. GraphCache (IndexedDB real no Firefox)
+  // =========================================================================
+  await test("GraphCache IndexedDB: putBatch, get, TTL 7d, snapshot e clear", async () => {
+    const cache = NS.createGraphCache({
+      dbName: "xbf_test_db_" + Date.now(),
+      ttlMs: 1000 * 60 * 60, // 1h para teste
+    });
+    await cache.init();
+    await cache.putBatch([
+      { userId: "1", screenName: "amigo1", degree: 1, following: true, checkedAt: Date.now() },
+      { userId: "2", screenName: "mutual2", degree: 2, mutualCount: 3, checkedAt: Date.now() },
+      { userId: "3", screenName: "expired3", degree: 2, mutualCount: 5, checkedAt: Date.now() - 1000 * 60 * 60 * 2 },
+    ]);
+
+    const r1 = await cache.get("1");
+    assert(r1 && r1.degree === 1 && r1.following === true, "1º grau deve ser persistido");
+
+    const r2 = await cache.get("2");
+    assert(r2 && r2.mutualCount === 3, "2º grau válido deve retornar");
+
+    const r3 = await cache.get("3");
+    assert(r3 === null, "Entrada 2º grau expirada deve retornar null");
+
+    const stats = await cache.getStats();
+    assertEqual(stats.total, 2, "Stats deve contar apenas entradas válidas");
+    assertEqual(stats.degree1, 1, "Stats degree1");
+    assertEqual(stats.degree2, 1, "Stats degree2");
+
+    const snap = await cache.exportCompactSnapshot();
+    assertEqual(snap.length, 2, "Snapshot compacto deve omitir expirados");
+
+    await cache.clear();
+    const afterClear = await cache.getStats();
+    assertEqual(afterClear.total, 0, "Cache limpo deve ter 0 entradas");
+  });
+
+  // =========================================================================
+  // 10. LookupQueue: dedupe, rate-limit, parse e Circuit Breaker
+  // =========================================================================
+  await test("LookupQueue: captura queryId, dedupe, resolve mutuals e dispara circuit breaker em 429", async () => {
+    let calls = 0;
+    const resolved = [];
+    const mockFetch = async (url) => {
+      calls += 1;
+      if (url.includes("999")) {
+        return { status: 429, ok: false, json: async () => ({}) };
+      }
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({
+          data: {
+            user: {
+              result: {
+                timeline: {
+                  timeline: {
+                    instructions: [
+                      {
+                        entries: [
+                          { entryId: "user-1", content: { itemContent: { user_results: { result: { __typename: "User" } } } } },
+                          { entryId: "user-2", content: { itemContent: { user_results: { result: { __typename: "User" } } } } },
+                          { entryId: "cursor-bottom-1", content: { __typename: "TimelineTimelineCursor" } },
+                        ],
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          },
+        }),
+      };
+    };
+
+    const q = NS.createLookupQueue({
+      minIntervalMs: 10,
+      jitterMs: 0,
+      fetchImpl: mockFetch,
+      onResolved: (uid, res) => resolved.push({ uid, res }),
+    });
+
+    // Antes de capturar queryId, fica em standby
+    assertEqual(q.getStatus().state, "standby", "Deve iniciar em standby sem queryId");
+
+    // Captura passiva de um request real do X
+    q.captureRequestMeta(
+      "/i/api/graphql/dynQidABC/FollowersYouKnow?variables=%7B%22userId%22%3A%221%22%7D",
+      { authorization: "Bearer test", "x-csrf-token": "ct0test" }
+    );
+    assertEqual(q.getStatus().state, "ready", "Deve ir para ready após capturar queryId");
+
+    // Enfileira duas vezes o mesmo userId (dedupe)
+    q.enqueue("501", "user_501");
+    q.enqueue("501", "user_501");
+    await wait(60);
+
+    assertEqual(calls, 1, "Dedupe deve evitar request duplicado para o mesmo userId");
+    assertEqual(resolved[0].res.mutualCount, 2, "Deve contar 2 conexões em comum ignorando cursor");
+
+    // Dispara HTTP 429 -> Circuit Breaker entra em cooldown
+    q.enqueue("999", "user_999");
+    await wait(60);
+    assertEqual(q.getStatus().state, "cooldown", "Circuit breaker deve entrar em cooldown após HTTP 429");
+  });
+
+  // =========================================================================
+  // 11. Passive Harvester
+  // =========================================================================
+  await test("Passive Harvester: colhe 1º grau e 2º grau (socialContext) de timeline", () => {
+    const tl = window.__XBF_FIXTURES__.buildSampleTimeline();
+    const updates = NS.harvestGraphUpdates(tl, "HomeTimeline", "/i/api/graphql/q/HomeTimeline");
+    const friendUpd = updates.find((u) => u.userId === "100" && u.following === true);
+    const mutualUpd = updates.find((u) => u.userId === "204" && u.mutualCount === 3);
+    assert(Boolean(friendUpd), "Deve colher 1º grau do amigo 100");
+    assert(Boolean(mutualUpd), "Deve colher 2º grau (mutualCount=3) do socialContext");
   });
 
   // =========================================================================
