@@ -4,10 +4,12 @@ import http.server
 import json
 import mimetypes
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -145,6 +147,101 @@ class HarnessHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
 
+def marionette_recv(sock):
+    buf = b""
+    while b":" not in buf:
+        chunk = sock.recv(1)
+        if not chunk:
+            raise RuntimeError("Marionette connection closed")
+        buf += chunk
+    length = int(buf.split(b":", 1)[0])
+    data = b""
+    while len(data) < length:
+        chunk = sock.recv(length - len(data))
+        if not chunk:
+            raise RuntimeError("Marionette truncated payload")
+        data += chunk
+    return json.loads(data.decode("utf-8"))
+
+
+def marionette_send(sock, msg_id, command, params=None):
+    payload = json.dumps([0, msg_id, command, params or {}]).encode("utf-8")
+    sock.sendall(f"{len(payload)}:".encode("ascii") + payload)
+    return marionette_recv(sock)
+
+
+def test_real_webextension_load() -> tuple[bool, str]:
+    addon_dir = ROOT / "dist" / "firefox"
+    if not (addon_dir / "manifest.json").is_file():
+        return False, "dist/firefox/manifest.json não encontrado (rode scripts/package.py)"
+
+    # Encontra porta livre para o Marionette
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        m_port = s.getsockname()[1]
+
+    profile_dir = tempfile.mkdtemp(prefix="xbf_marionette_")
+    user_js = Path(profile_dir) / "user.js"
+    user_js.write_text(
+        f'user_pref("marionette.port", {m_port});\n'
+        'user_pref("xpinstall.signatures.required", false);\n',
+        encoding="utf-8",
+    )
+
+    proc = subprocess.Popen(
+        ["firefox", "--headless", "--no-remote", "--marionette", "--profile", profile_dir],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    sock = None
+    try:
+        # Aguarda Marionette aceitar conexão
+        deadline = time.time() + 15
+        while time.time() < deadline:
+            try:
+                sock = socket.create_connection(("127.0.0.1", m_port), timeout=5)
+                break
+            except OSError:
+                time.sleep(0.25)
+        if sock is None:
+            return False, "Timeout conectando ao Marionette do Firefox"
+
+        # Handshake inicial
+        _hello = marionette_recv(sock)
+        resp_session = marionette_send(sock, 1, "WebDriver:NewSession", {"capabilities": {}})
+        if resp_session[2] is not None:
+            return False, f"NewSession erro: {resp_session[2]}"
+
+        resp_install = marionette_send(
+            sock,
+            2,
+            "Addon:Install",
+            {"path": str(addon_dir.resolve()), "temporary": True},
+        )
+        if resp_install[2] is not None:
+            return False, f"Addon:Install erro: {resp_install[2]}"
+
+        installed_id = resp_install[3].get("value") if isinstance(resp_install[3], dict) else resp_install[3]
+        if installed_id != "x-bubblefilter@pedroothinus.dev":
+            return False, f"ID inesperado: {installed_id}"
+
+        return True, f"Instalada com sucesso no Firefox 162 (id={installed_id})"
+    finally:
+        if sock is not None:
+            try:
+                marionette_send(sock, 99, "WebDriver:DeleteSession", {})
+            except Exception:
+                pass
+            sock.close()
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        shutil.rmtree(profile_dir, ignore_errors=True)
+
+
 def main() -> int:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), HarnessHandler)
     port = server.server_address[1]
@@ -173,7 +270,11 @@ def main() -> int:
                 line += f" -> {item.get('error', '')}"
             print(line)
 
-        return 0 if TEST_REPORT["failed"] == 0 else 1
+        ext_ok, ext_msg = test_real_webextension_load()
+        print(f"  [{'PASS' if ext_ok else 'FAIL'}] WebExtension Load (Marionette dist/firefox): {ext_msg}")
+
+        total_ok = (TEST_REPORT["failed"] == 0) and ext_ok
+        return 0 if total_ok else 1
     finally:
         if proc is not None and proc.poll() is None:
             proc.terminate()

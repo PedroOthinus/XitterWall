@@ -496,6 +496,69 @@
   });
 
   // =========================================================================
+  // 12. Casos avançados de Quote Tweets & Retweets
+  // =========================================================================
+  await test("QTs & RTs: dunk em QT estranho oculta, interesse no QT libera, amigo citando amigo libera", () => {
+    const cfg = NS.createDefaultConfig();
+    cfg.enableActiveLookup = false;
+    cfg.interestWhitelist = ["linux", "programacao"];
+    const pipe = NS.createPipeline(cfg);
+
+    // Amigo dando dunk em QT ragebait -> HIDE
+    const d1 = pipe.evaluateTweet({
+      tweetId: "q1",
+      text: "inacreditável esse post",
+      author: { userId: "1", screenName: "amigo", following: true },
+      quote: {
+        tweetId: "q1_orig",
+        text: "Homem de alto valor nao divide a conta com mulher",
+        author: { userId: "2", screenName: "estranho", following: false },
+      },
+    });
+    assertEqual(d1.action, "hide", "Dunk de amigo em QT ragebait de estranho deve ocultar");
+    assertEqual(d1.matchLocation, "quote", "Match deve ser identificado no QT");
+
+    // Amigo citando outro amigo -> ALLOW
+    const d2 = pipe.evaluateTweet({
+      tweetId: "q2",
+      text: "concordo com a crítica",
+      author: { userId: "1", screenName: "amigo", following: true },
+      quote: {
+        tweetId: "q2_orig",
+        text: "Esses papos de redpill estão ridículos",
+        author: { userId: "3", screenName: "amigo2", following: true },
+      },
+    });
+    assertEqual(d2.action, "allow", "Amigo citando amigo deve liberar");
+
+    // QT com ragebait mas texto fala de linux (whitelist) -> ALLOW
+    const d3 = pipe.evaluateTweet({
+      tweetId: "q3",
+      text: "comparação boba, no linux é melhor",
+      author: { userId: "1", screenName: "amigo", following: true },
+      quote: {
+        tweetId: "q3_orig",
+        text: "Voce nao vai acreditar nesse golpe do tigrinho",
+        author: { userId: "2", screenName: "estranho", following: false },
+      },
+    });
+    assertEqual(d3.action, "allow", "Whitelist de interesse deve liberar mesmo com QT flagged");
+
+    // Ambos main e QT flagged, 1 seguido e 1 estranho -> HIDE
+    const d4 = pipe.evaluateTweet({
+      tweetId: "q4",
+      text: "esse papo de redpill é triste",
+      author: { userId: "1", screenName: "amigo", following: true },
+      quote: {
+        tweetId: "q4_orig",
+        text: "redpill salvou minha vida",
+        author: { userId: "2", screenName: "estranho", following: false },
+      },
+    });
+    assertEqual(d4.action, "hide", "Quando ambos main e QT são flagged e um é estranho, deve ocultar");
+  });
+
+  // =========================================================================
   // Finalização e envio para o runner Python
   // =========================================================================
   const passed = results.filter((r) => r.ok).length;
