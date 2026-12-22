@@ -3,7 +3,7 @@
 Memória persistente do projeto para orientar futuras sessões e alterações.
 
 ## Visão Geral
-- **Projeto:** XitterWall (`v1.2.1`) — extensão **Manifest V3** cross-browser (**Firefox/LibreWolf 128+**, **Chrome/Brave/Edge** e **Android**: Firefox Gecko Android, Chromium Android e Userscript standalone `xitterwall-android.user.js`) que filtra clickbait, ragebait e golpes no X (Twitter) com `< 1ms/tweet`, zero flicker e proteção por bolha de confiança (1º e 2º grau).
+- **Projeto:** XitterWall (`v1.2.2`) — extensão **Manifest V3** cross-browser (**Firefox/LibreWolf 128+**, **Chrome/Brave/Edge** e **Android**: Firefox Gecko Android, Chromium Android e Userscript standalone `xitterwall-android.user.js`) que filtra clickbait, ragebait e golpes no X (Twitter) com `< 1ms/tweet`, zero flicker e proteção por bolha de confiança (1º e 2º grau).
 - **Repositório:** `https://github.com/PedroOthinus/XitterWall` (branch `main`, ID Gecko: `xitterwall@pedroothinus.dev`).
 - **Stack / Ambiente:** Vanilla JS (ES2022) + HTML + CSS puros (**zero Node.js/npm/build step**). Empacotamento e automação usam **Python 3.14** (com Pillow). O navegador padrão do usuário é o **LibreWolf 162**; testes headless usam **Firefox 162**.
 
@@ -65,9 +65,10 @@ python3 scripts/generate_docs_assets.py
    - Chamar `renderAll()` antes do primeiro `await` em `init()` para evitar flash vazio.
    - Zero `innerHTML` inseguro, zero scripts/handlers inline (usar `createElement` + `textContent`).
 6. **Persistência de dados:** preservar as chaves em `STORAGE_KEYS` (`xbf_config_v1`, `xbf_stats_v1`, `xbf_recent_v1`) e o `gecko.id` (`xitterwall@pedroothinus.dev`) para não perder configurações existentes dos usuários.
-7. **Android (`gecko_android`, `options_ui`, userscript):**
+7. **Android (`gecko_android`, `options_ui`, userscript) & Chromium/Edge AutoResize:**
    - Manter `options_ui.page = "popup/popup.html?mode=full"` (`open_in_tab: true`), `gecko_android.strict_min_version = "128.0"` e matches `https://mobile.x.com/*` / `https://mobile.twitter.com/*`.
-   - No `popup.css`, nunca aplicar `width: 100%` ou `max-height: none` globalmente: manter escopo em `html.is-mobile`, `html.is-fullpage` e `@media (max-width: 411px), (pointer: coarse)` para não alterar o popup desktop de 412px.
+   - No `popup.css`, **nunca** colocar `max-width: 100vw` ou alterar `width`/`height` de `html`/`body` via `@media (max-width: ...)` ou `@media (pointer: coarse)` sem escopo de `html.is-mobile` / `html.is-fullpage`: no Chrome/Edge desktop o `AutoResize` inicia o popup em `25×25`, o que dispara `@media (max-width: ...)` e colapsa o popup para ~`290px` com scrollbar nativa externa. Manter `color-scheme: dark` e desktop fixo em `412×580` (`min-width: 412px`).
+   - No `popup.js`, nunca ativar `is-mobile` sincronamente via `window.innerWidth < 412` em popup top-level (dispara durante o bootstrap `25×25` do Chromium e por arredondamento de DPI 125%/150%); usar detecção de dispositivo mobile + frame embutido (`>= 200 && < 400`) + fallback top-level somente após estabilização (`250ms`, `< 396px`).
    - No `package.py`, `src/android/userscript_adapter.js` e `src/content/domController.js` **devem** ser concatenados **antes** de `src/injected/interceptor.js` (pois este deleta `globalThis.__XBF_NS__`).
 
 ## Checklist de Nova Versão (Release)

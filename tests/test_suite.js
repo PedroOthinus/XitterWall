@@ -768,6 +768,111 @@
     iframe.remove();
   });
 
+  await test("Popup Desktop & Chromium/Edge AutoResize (25x25 -> 412x580): sem colapso, sem corte no header e scroll interno", async () => {
+    const iframe = document.createElement("iframe");
+    iframe.style.width = "25px";
+    iframe.style.height = "25px";
+    iframe.style.border = "0";
+    iframe.style.position = "absolute";
+    iframe.style.left = "-9999px";
+
+    await new Promise((resolve, reject) => {
+      iframe.onload = resolve;
+      iframe.onerror = () => reject(new Error("Falha ao carregar popup.html no teste AutoResize"));
+      iframe.src = "/src/popup/popup.html";
+      document.body.appendChild(iframe);
+    });
+
+    const doc = iframe.contentDocument;
+    const win = iframe.contentWindow;
+    await wait(30);
+
+    // Durante o passe inicial 25x25 do Chromium/Edge AutoResize, CSS DEVE reportar 412x580 sem ativar is-mobile
+    assert(!doc.documentElement.classList.contains("is-mobile"), "25x25 inicial não pode ativar is-mobile");
+    const htmlCs = win.getComputedStyle(doc.documentElement);
+    const bodyCs = win.getComputedStyle(doc.body);
+    assertEqual(htmlCs.width, "412px", "html width deve permanecer 412px no passe inicial 25x25");
+    assertEqual(bodyCs.width, "412px", "body width deve permanecer 412px no passe inicial 25x25");
+    assertEqual(bodyCs.height, "580px", "body height deve permanecer 580px no passe inicial 25x25");
+    assert(
+      String(htmlCs.colorScheme || "").includes("dark"),
+      `color-scheme deve incluir dark (obtido: ${htmlCs.colorScheme})`
+    );
+
+    // Simula Chromium/Edge concluindo ResizeDueToAutoResize para 412x580 e aguarda settle (250ms)
+    iframe.style.width = "412px";
+    iframe.style.height = "580px";
+    await wait(320);
+
+    assert(!doc.documentElement.classList.contains("is-mobile"), "Após expandir para 412x580, não pode ativar is-mobile");
+    assert(doc.documentElement.scrollWidth <= 412, `Sem overflow horizontal em 412px (scrollWidth=${doc.documentElement.scrollWidth})`);
+    assert(doc.documentElement.scrollHeight <= 580, `Sem scrollbar externa vertical em 580px (scrollHeight=${doc.documentElement.scrollHeight})`);
+    assertEqual(win.getComputedStyle(doc.getElementById("btn-open-fullpage")).display, "none", "Botão tela cheia deve ficar oculto no desktop");
+    assert(win.getComputedStyle(doc.querySelector(".debug-pill span")).display !== "none", "Texto 'Debug' deve ficar visível no desktop");
+    assert(win.getComputedStyle(doc.querySelector(".tab svg")).display !== "none", "Ícones das abas devem ficar visíveis no desktop");
+
+    // Stress test no header e abas: Debug Mode ON + badge "99+"
+    const dbg = doc.getElementById("toggle-debug");
+    dbg.checked = true;
+    dbg.dispatchEvent(new win.Event("change", { bubbles: true }));
+    const badge = doc.getElementById("recent-badge");
+    badge.textContent = "99+";
+    badge.hidden = false;
+    await wait(20);
+
+    const swRect = doc.querySelector(".app-header .switch").getBoundingClientRect();
+    assert(swRect.right <= 412 && swRect.left >= 0, `Master switch cortado no desktop: left=${swRect.left}, right=${swRect.right}`);
+    const tabsEl = doc.querySelector(".tabs");
+    assert(tabsEl.scrollWidth <= tabsEl.clientWidth + 1, `Abas com overflow horizontal: scroll=${tabsEl.scrollWidth}, client=${tabsEl.clientWidth}`);
+    for (const lbl of doc.querySelectorAll(".metric-label")) {
+      assertEqual(win.getComputedStyle(lbl).textAlign, "center", "metric-label deve ficar centralizado");
+    }
+
+    iframe.remove();
+  });
+
+  await test("Popup Mobile Ultra-Narrow (320x640): botões circulares, header intacto e zero overflow em todas as abas", async () => {
+    const iframe = document.createElement("iframe");
+    iframe.style.width = "320px";
+    iframe.style.height = "640px";
+    iframe.style.border = "0";
+    iframe.style.position = "absolute";
+    iframe.style.left = "-9999px";
+
+    await new Promise((resolve, reject) => {
+      iframe.onload = resolve;
+      iframe.onerror = () => reject(new Error("Falha ao carregar popup.html em 320x640"));
+      iframe.src = "/src/popup/popup.html";
+      document.body.appendChild(iframe);
+    });
+
+    const doc = iframe.contentDocument;
+    const win = iframe.contentWindow;
+    await wait(40);
+
+    assert(doc.documentElement.classList.contains("is-mobile"), "320x640 deve ativar is-mobile");
+    const fullRect = doc.getElementById("btn-open-fullpage").getBoundingClientRect();
+    assertEqual(Math.round(fullRect.width), Math.round(fullRect.height), `Botão expandir deve ser circular (${fullRect.width}x${fullRect.height})`);
+    const dbgRect = doc.querySelector(".debug-pill").getBoundingClientRect();
+    assertEqual(Math.round(dbgRect.width), Math.round(dbgRect.height), `Debug pill compacta deve ser circular (${dbgRect.width}x${dbgRect.height})`);
+    const swRect = doc.querySelector(".app-header .switch").getBoundingClientRect();
+    assert(swRect.right <= 320 && swRect.left >= 0, `Master switch cortado em 320px: right=${swRect.right}`);
+
+    // Testa todas as 4 abas + gaveta expandida em 320px
+    const expandBtn = doc.querySelector('[data-expand-pack="clickbait"]');
+    if (expandBtn) expandBtn.click();
+    for (const tabName of ["filters", "bubble", "recent", "config"]) {
+      doc.querySelector(`[data-tab="${tabName}"]`).click();
+      await wait(15);
+      assert(
+        doc.documentElement.scrollWidth <= 320,
+        `Overflow horizontal em 320px na aba ${tabName}: scrollWidth=${doc.documentElement.scrollWidth}`
+      );
+    }
+
+    iframe.remove();
+  });
+
   await test("LookupQueue: preserva origem https://api.x.com/graphql capturada", async () => {
     let seenUrl = "";
     const mockFetch = async (url) => {

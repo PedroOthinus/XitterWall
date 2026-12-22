@@ -83,7 +83,7 @@ def generate_hero_banner() -> Path:
     tx = 304
 
     # Eyebrow tag (largura dinâmica para não cortar o texto)
-    tag_text = "EXTENSÃO GRATUITA  •  v1.2.1"
+    tag_text = "EXTENSÃO GRATUITA  •  v1.2.2"
     tag_bbox = draw.textbbox((0, 0), tag_text, font=font_tag)
     tag_w = (tag_bbox[2] - tag_bbox[0]) + 36
     draw.rounded_rectangle([tx, 76, tx + tag_w, 108], radius=16, fill=(29, 155, 240, 36), outline=(56, 189, 248, 90), width=1)
@@ -219,7 +219,7 @@ def generate_firefox_screenshots() -> list[Path]:
     # Script síncrono pós-load que clica no pack / aba antes do Firefox pintar a screenshot
     base_popup = (
         popup_html
-        .replace('<link rel="stylesheet" href="popup.css" />', '<link rel="stylesheet" href="/src/popup/popup.css" />')
+        .replace('<link rel="stylesheet" href="popup.css" />', '<link rel="stylesheet" href="/src/popup/popup.css" /><style>*,*::before,*::after{transition:none!important;}</style>')
         .replace('src="../', 'src="/src/')
         .replace('<script src="popup.js"></script>', '<script src="/__mock_api.js"></script><script src="/src/popup/popup.js"></script>')
     )
@@ -337,8 +337,8 @@ def generate_firefox_screenshots() -> list[Path]:
     outputs = []
     try:
         specs = [
-            ("popup-filters-expanded.png", "/__filters.html", "412,600"),
-            ("popup-bubble.png", "/__bubble.html", "412,600"),
+            ("popup-filters-expanded.png", "/__filters.html", "412,580"),
+            ("popup-bubble.png", "/__bubble.html", "412,580"),
             ("debug-bar-preview.png", "/__debug_bar.html", "660,305"),
         ]
         for filename, route, size in specs:

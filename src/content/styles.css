@@ -59,6 +59,8 @@ article[data-xbf-pending="true"] {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  width: 100%;
+  max-width: 100%;
   min-height: 42px;
   padding: 8px 14px;
   background: var(--xbf-bg);
@@ -70,6 +72,11 @@ article[data-xbf-pending="true"] {
   line-height: 1.35;
   box-sizing: border-box;
   transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.xbf-debug-bar *,
+.xbf-toast {
+  box-sizing: border-box;
 }
 
 .xbf-debug-bar:hover {
@@ -142,12 +149,14 @@ article[data-xbf-pending="true"] {
 
 .xbf-btn {
   appearance: none;
+  margin: 0;
   border: 1px solid var(--xbf-border);
   background: var(--xbf-btn-bg);
   color: var(--xbf-btn-text);
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.25;
   padding: 4px 11px;
   border-radius: 999px;
   cursor: pointer;
@@ -209,7 +218,7 @@ article[data-xbf-pending="true"] {
   }
 }
 
-@media (max-width: 520px), (pointer: coarse) {
+@media (max-width: 520px), (pointer: coarse) and (hover: none) {
   .xbf-btn {
     min-height: 36px;
     padding: 7px 14px;

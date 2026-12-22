@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "XitterWall",
   "short_name": "XitterWall",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Filtra clickbait, ragebait e assuntos indesejados no feed do X (Twitter) com proteção por bolha de confiança (1º e 2º grau) e zero flicker.",
   "icons": {
     "16": "icons/icon-16.png",

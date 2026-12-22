@@ -181,8 +181,12 @@
 
   function renderHeaderAndStats() {
     const enabled = Boolean(state.config.enabled);
+    const debugMode = Boolean(state.config.debugMode);
     el("toggle-enabled").checked = enabled;
-    el("toggle-debug").checked = Boolean(state.config.debugMode);
+    const debugToggle = el("toggle-debug");
+    debugToggle.checked = debugMode;
+    const debugPill = debugToggle.closest(".debug-pill");
+    if (debugPill) debugPill.classList.toggle("is-active", debugMode);
 
     const sub = el("status-subtitle");
     const subText = el("status-text");
@@ -1054,15 +1058,67 @@
     });
   }
 
-  async function init() {
+  function detectMobileDevice() {
+    if (navigator.userAgentData && typeof navigator.userAgentData.mobile === "boolean") {
+      if (navigator.userAgentData.mobile) return true;
+    }
+    const ua = navigator.userAgent || "";
+    if (/Android|Mobile|iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua)) {
+      return true;
+    }
+    if (typeof window.matchMedia === "function") {
+      const coarseOnly =
+        window.matchMedia("(pointer: coarse)").matches &&
+        window.matchMedia("(hover: none)").matches;
+      const smallScreen =
+        Math.min(window.screen?.width || 9999, window.screen?.height || 9999) <= 640;
+      if (coarseOnly && smallScreen) return true;
+    }
+    return false;
+  }
+
+  function applyViewportMode({ allowTopLevelWidthCheck = false } = {}) {
     const urlParams = new URLSearchParams(window.location.search);
     isFullPage = urlParams.get("mode") === "full";
-    const isAndroidUa = /Android/i.test(navigator.userAgent || "");
-    const isCoarsePointer =
-      typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
-    isMobile = isAndroidUa || isCoarsePointer || (window.innerWidth > 0 && window.innerWidth < 412);
+    const isMobileDevice = detectMobileDevice();
+    let isEmbeddedFrame = false;
+    try {
+      isEmbeddedFrame = window.self !== window.top;
+    } catch (_) {
+      isEmbeddedFrame = true;
+    }
+    const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+    const isNarrowEmbedded = isEmbeddedFrame && vw >= 200 && vw < 400;
+    // Em popups desktop Chromium/Edge, AutoResize começa em 25x25 antes de expandir para 412px.
+    // Só trata viewport top-level como estreita após estabilização e com folga contra DPI fracionário.
+    const isConstrainedTopLevel =
+      allowTopLevelWidthCheck && !isFullPage && vw >= 200 && vw < 396;
+
+    isMobile = isMobileDevice || isNarrowEmbedded || isConstrainedTopLevel;
     document.documentElement.classList.toggle("is-fullpage", isFullPage);
     document.documentElement.classList.toggle("is-mobile", isMobile);
+  }
+
+  let viewportSettleTimer = null;
+  function scheduleViewportCheck() {
+    if (viewportSettleTimer) clearTimeout(viewportSettleTimer);
+    viewportSettleTimer = setTimeout(() => {
+      viewportSettleTimer = null;
+      applyViewportMode({ allowTopLevelWidthCheck: true });
+    }, 250);
+  }
+
+  // Aplica modo inicial sincronamente antes do primeiro paint
+  applyViewportMode({ allowTopLevelWidthCheck: false });
+
+  async function init() {
+    applyViewportMode({ allowTopLevelWidthCheck: false });
+    window.addEventListener("resize", scheduleViewportCheck);
+    if (document.readyState === "complete") {
+      scheduleViewportCheck();
+    } else {
+      window.addEventListener("load", scheduleViewportCheck, { once: true });
+    }
 
     bindEvents();
     renderAll(); // renderização imediata para zero flash de área vazia
