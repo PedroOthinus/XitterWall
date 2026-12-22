@@ -101,6 +101,132 @@ def build_sample_timeline_py():
 SAMPLE_TIMELINE_BYTES = json.dumps(build_sample_timeline_py()).encode("utf-8")
 
 
+def build_sample_profile_py():
+    def make_user(uid, screen_name, following=False):
+        return {
+            "result": {
+                "__typename": "User",
+                "rest_id": uid,
+                "core": {"screen_name": screen_name, "name": screen_name},
+                "relationship_perspectives": {"following": following},
+            }
+        }
+
+    def make_item(tid, text, user):
+        return {
+            "__typename": "TimelineTweet",
+            "itemType": "TimelineTweet",
+            "tweet_results": {
+                "result": {
+                    "__typename": "Tweet",
+                    "rest_id": tid,
+                    "core": {"user_results": user},
+                    "legacy": {"id_str": tid, "full_text": text},
+                }
+            },
+        }
+
+    vn_user = make_user("808001", "kevinngw808", following=False)
+    replier = make_user("808002", "wa2_fan", following=False)
+
+    return {
+        "data": {
+            "user": {
+                "result": {
+                    "timeline_v2": {
+                        "timeline": {
+                            "instructions": [
+                                {
+                                    "type": "TimelinePinEntry",
+                                    "entry": {
+                                        "entryId": "tweet-7001",
+                                        "sortIndex": "9999",
+                                        "content": {
+                                            "__typename": "TimelineTimelineItem",
+                                            "itemContent": make_item(
+                                                "7001",
+                                                "Pinned: My top White Album 2 review and VN list",
+                                                vn_user,
+                                            ),
+                                        },
+                                    },
+                                },
+                                {
+                                    "type": "TimelineAddEntries",
+                                    "entries": [
+                                        {
+                                            "entryId": "tweet-7002",
+                                            "sortIndex": "9002",
+                                            "content": {
+                                                "__typename": "TimelineTimelineItem",
+                                                "itemContent": make_item(
+                                                    "7002",
+                                                    "Playing WA2 tonight on stream!",
+                                                    vn_user,
+                                                ),
+                                            },
+                                        },
+                                        {
+                                            "entryId": "tweet-7003",
+                                            "sortIndex": "9001",
+                                            "content": {
+                                                "__typename": "TimelineTimelineItem",
+                                                "itemContent": make_item(
+                                                    "7003",
+                                                    "Good morning everyone, nice weather today!",
+                                                    vn_user,
+                                                ),
+                                            },
+                                        },
+                                        {
+                                            "entryId": "cursor-bottom-7000",
+                                            "sortIndex": "1",
+                                            "content": {
+                                                "__typename": "TimelineTimelineCursor",
+                                                "cursorType": "Bottom",
+                                                "value": "profCursor",
+                                            },
+                                        },
+                                    ],
+                                },
+                                {
+                                    "type": "TimelineAddToModule",
+                                    "moduleEntryId": "profile-conversation-1",
+                                    "moduleItems": [
+                                        {
+                                            "entryId": "profile-conversation-1-tweet-7004",
+                                            "item": {
+                                                "itemContent": make_item(
+                                                    "7004",
+                                                    "Agreed, White Album is a classic!",
+                                                    replier,
+                                                )
+                                            },
+                                        },
+                                        {
+                                            "entryId": "profile-conversation-1-tweet-7005",
+                                            "item": {
+                                                "itemContent": make_item(
+                                                    "7005",
+                                                    "Have a great weekend!",
+                                                    replier,
+                                                )
+                                            },
+                                        },
+                                    ],
+                                },
+                            ]
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+
+SAMPLE_PROFILE_BYTES = json.dumps(build_sample_profile_py()).encode("utf-8")
+
+
 class HarnessHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         return
@@ -116,8 +242,22 @@ class HarnessHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(SAMPLE_TIMELINE_BYTES)
             return
 
+        if "/i/api/graphql/" in path and (
+            path.endswith("/UserTweets")
+            or path.endswith("/UserTweetsAndReplies")
+            or path.endswith("/UserMedia")
+        ):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(SAMPLE_PROFILE_BYTES)))
+            self.end_headers()
+            self.wfile.write(SAMPLE_PROFILE_BYTES)
+            return
+
         rel = path.lstrip("/")
         target = (ROOT / rel).resolve()
+        if not target.is_file() and (rel.startswith("core/") or rel.startswith("background/")):
+            target = (ROOT / "dist" / "chrome" / rel).resolve()
         if not str(target).startswith(str(ROOT.resolve())) or not target.is_file():
             self.send_response(404)
             self.end_headers()
@@ -275,6 +415,42 @@ def test_android_artifacts() -> tuple[bool, str]:
         if host not in ch.get("host_permissions", []):
             return False, f"{host} ausente em Chrome host_permissions"
 
+    # Guarda Chromium Bug #324096753: ZERO arquivos JS compartilhados entre MAIN e ISOLATED
+    main_js = set()
+    isolated_js = set()
+    for cs in ch.get("content_scripts", []):
+        if cs.get("world") == "MAIN":
+            main_js.update(cs.get("js", []))
+        else:
+            isolated_js.update(cs.get("js", []))
+    overlap = main_js & isolated_js
+    if overlap:
+        return False, f"Chromium Bug #324096753: arquivos compartilhados entre MAIN e ISOLATED: {sorted(overlap)}"
+    if "isolated/core/constants.js" not in isolated_js:
+        return False, f"isolated/core/constants.js ausente no ISOLATED do Chrome: {sorted(isolated_js)}"
+    ch_dir = ROOT / "dist" / "chrome"
+    if (ch_dir / "isolated" / "core" / "constants.js").read_bytes() != (ch_dir / "core" / "constants.js").read_bytes():
+        return False, "isolated/core/constants.js difere de core/constants.js"
+
+    # Valida integridade de todos os arquivos referenciados no manifest e no .zip
+    import zipfile
+
+    ch_zip = ROOT / "dist" / "xitterwall-chrome.zip"
+    if not ch_zip.is_file():
+        return False, "dist/xitterwall-chrome.zip ausente"
+    with zipfile.ZipFile(ch_zip, "r") as zf:
+        zip_names = set(zf.namelist())
+    referenced = [ch["background"]["service_worker"], ch["action"]["default_popup"]]
+    referenced.extend(ch.get("icons", {}).values())
+    for cs in ch.get("content_scripts", []):
+        referenced.extend(cs.get("js", []))
+        referenced.extend(cs.get("css", []))
+    for rel in referenced:
+        if not (ch_dir / rel).is_file():
+            return False, f"Arquivo referenciado ausente em dist/chrome/: {rel}"
+        if rel not in zip_names:
+            return False, f"Arquivo referenciado ausente em xitterwall-chrome.zip: {rel}"
+
     us_text = us_path.read_text(encoding="utf-8")
     for token in (
         "@run-at       document-start",
@@ -285,7 +461,7 @@ def test_android_artifacts() -> tuple[bool, str]:
         if token not in us_text:
             return False, f"Token ausente no userscript: {token}"
 
-    return True, f"Manifests Firefox/Chrome + userscript v{ff.get('version')} OK"
+    return True, f"Manifests Firefox/Chrome (isolamento MAIN/ISOLATED OK) + zip + userscript v{ff.get('version')} OK"
 
 
 def main() -> int:

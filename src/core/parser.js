@@ -9,7 +9,20 @@
     "SearchTimeline",
     "ListLatestTweetsTimeline",
     "UserTweets",
+    "UserTweetsAndReplies",
+    "UserMedia",
+    "UserHighlightsTweets",
   ]);
+
+  const SURFACE_KEY_BY_ENDPOINT = {
+    UserTweetsAndReplies: "UserTweets",
+    UserMedia: "UserTweets",
+    UserHighlightsTweets: "UserTweets",
+  };
+
+  function getSurfaceKey(operationName) {
+    return SURFACE_KEY_BY_ENDPOINT[operationName] || operationName;
+  }
 
   const TRACKED_GRAPH_ENDPOINTS = new Set([
     "Following",
@@ -392,47 +405,59 @@
     const singleUser = extractUser(json?.data?.user?.result);
     if (singleUser) harvestUser(singleUser);
 
-    // Colheita em timelines (tweets, RTs, QTs e socialContext)
+    // Colheita em timelines (tweets, fixados, módulos, RTs, QTs e socialContext)
+    const harvestItemContent = (ic) => {
+      if (!ic || typeof ic !== "object") return;
+      if (ic.user_results) {
+        harvestUser(extractUser(ic.user_results));
+        return;
+      }
+      const parsedTweet = extractNormalizedTweet(ic);
+      if (!parsedTweet) return;
+      if (parsedTweet.author) harvestUser(parsedTweet.author);
+      if (parsedTweet.retweeter) harvestUser(parsedTweet.retweeter);
+      if (parsedTweet.quote?.author) harvestUser(parsedTweet.quote.author);
+
+      if (
+        parsedTweet.author?.userId &&
+        parsedTweet.socialContext?.isFollowContext &&
+        parsedTweet.socialContext.mutualCount > 0
+      ) {
+        pushUpdate(parsedTweet.author.userId, {
+          screenName: parsedTweet.author.screenName,
+          degree: 2,
+          mutualCount: parsedTweet.socialContext.mutualCount,
+          checkedAt: now,
+        });
+      }
+    };
+
+    const harvestEntry = (entry) => {
+      if (!entry || isCursorEntry(entry)) return;
+      if (entry?.content?.itemContent) {
+        harvestItemContent(entry.content.itemContent);
+      } else if (Array.isArray(entry?.content?.items)) {
+        for (const sub of entry.content.items) {
+          if (sub?.item?.itemContent) harvestItemContent(sub.item.itemContent);
+        }
+      }
+    };
+
     const instructions = getTimelineInstructions(json);
     if (instructions) {
       for (const inst of instructions) {
+        if (inst?.entry && typeof inst.entry === "object") {
+          harvestEntry(inst.entry);
+        }
+        if (Array.isArray(inst?.moduleItems)) {
+          for (const sub of inst.moduleItems) {
+            if (sub?.item?.itemContent) harvestItemContent(sub.item.itemContent);
+          }
+        }
         const entries = inst?.entries;
         if (!Array.isArray(entries)) continue;
         for (const entry of entries) {
-          if (isCursorEntry(entry)) continue;
-          const items = [];
-          if (entry?.content?.itemContent) {
-            items.push(entry.content.itemContent);
-          } else if (Array.isArray(entry?.content?.items)) {
-            for (const sub of entry.content.items) {
-              if (sub?.item?.itemContent) items.push(sub.item.itemContent);
-            }
-          }
-
-          for (const ic of items) {
-            if (ic.user_results) {
-              harvestUser(extractUser(ic.user_results));
-              continue;
-            }
-            const parsedTweet = extractNormalizedTweet(ic);
-            if (!parsedTweet) continue;
-            if (parsedTweet.author) harvestUser(parsedTweet.author);
-            if (parsedTweet.retweeter) harvestUser(parsedTweet.retweeter);
-            if (parsedTweet.quote?.author) harvestUser(parsedTweet.quote.author);
-
-            if (
-              parsedTweet.author?.userId &&
-              parsedTweet.socialContext?.isFollowContext &&
-              parsedTweet.socialContext.mutualCount > 0
-            ) {
-              pushUpdate(parsedTweet.author.userId, {
-                screenName: parsedTweet.author.screenName,
-                degree: 2,
-                mutualCount: parsedTweet.socialContext.mutualCount,
-                checkedAt: now,
-              });
-            }
-          }
+          harvestEntry(entry);
         }
       }
     }
@@ -441,6 +466,7 @@
   }
 
   NS.detectEndpoint = detectEndpoint;
+  NS.getSurfaceKey = getSurfaceKey;
   NS.isTrackedTimelineEndpoint = isTrackedTimelineEndpoint;
   NS.isTrackedGraphEndpoint = isTrackedGraphEndpoint;
   NS.extractFocalTweetId = extractFocalTweetId;

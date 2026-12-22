@@ -3,12 +3,12 @@
   // No Chrome MV3 service worker, importa os módulos core.
   // No Firefox MV3 background.scripts, eles já vêm listados antes no manifest.
   if (typeof importScripts === "function" && !globalThis.__XBF_NS__?.PROTOCOL) {
-    importScripts("../core/constants.js", "../core/presets.js");
+    importScripts("/core/constants.js", "/core/presets.js");
     if (typeof globalThis.__XBF_NS__?.createGraphCache !== "function") {
       try {
-        importScripts("../core/graphCache.js");
+        importScripts("/core/graphCache.js");
       } catch (_) {
-        // GraphCache será conectado no Checkpoint 3
+        // fail-open
       }
     }
   }

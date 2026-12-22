@@ -18,7 +18,7 @@
     validateRule,
   } = NS;
 
-  const APP_VERSION = NS.__APP_VERSION__ || "1.2.0";
+  const APP_VERSION = NS.__APP_VERSION__ || "1.2.1";
 
   function lsGet(key) {
     try {

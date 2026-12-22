@@ -25,6 +25,40 @@ def zip_dir(source_dir: Path, out_file: Path) -> None:
                 zf.write(file_path, arcname=file_path.relative_to(source_dir))
 
 
+def isolate_shared_content_scripts(out_dir: Path, manifest: dict) -> None:
+    """Contorna Chromium Bug #324096753: nenhum arquivo JS pode ser compartilhado entre MAIN e ISOLATED."""
+    content_scripts = manifest.get("content_scripts")
+    if not isinstance(content_scripts, list):
+        return
+
+    main_scripts: set[str] = set()
+    for entry in content_scripts:
+        if entry.get("world") == "MAIN":
+            main_scripts.update(entry.get("js") or [])
+
+    if not main_scripts:
+        return
+
+    for entry in content_scripts:
+        if entry.get("world") == "MAIN":
+            continue
+        js_list = entry.get("js")
+        if not isinstance(js_list, list):
+            continue
+        updated_js = []
+        for rel_path in js_list:
+            if rel_path in main_scripts:
+                src_file = out_dir / rel_path
+                isolated_rel = f"isolated/{rel_path}"
+                dst_file = out_dir / isolated_rel
+                dst_file.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src_file, dst_file)
+                updated_js.append(isolated_rel)
+            else:
+                updated_js.append(rel_path)
+        entry["js"] = updated_js
+
+
 def build_chrome() -> None:
     out_dir = DIST / "chrome"
     copy_src_to(out_dir)
@@ -34,6 +68,7 @@ def build_chrome() -> None:
     # Remove chaves exclusivas do Firefox
     manifest.pop("browser_specific_settings", None)
     manifest["background"] = {"service_worker": "background/serviceWorker.js"}
+    isolate_shared_content_scripts(out_dir, manifest)
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     zip_path = DIST / "xitterwall-chrome.zip"

@@ -107,6 +107,7 @@ Baixe o arquivo para o seu navegador na página de **[Downloads / Releases](http
 3. Digite `chrome://extensions` na barra de endereços (ou `brave://extensions` / `edge://extensions`) e aperte Enter.
 4. Ligue a opção **Modo do desenvolvedor** no canto superior direito.
 5. Clique em **Carregar sem compactação** e escolha a pasta que você descompactou.
+6. Se já estiver com o `x.com` aberto em alguma aba, **recarregue a página (`F5` ou `Ctrl+F5`)** para o filtro começar a atuar.
 
 ### No LibreWolf ou Firefox
 1. Baixe o arquivo **`xitterwall-firefox.xpi`**.

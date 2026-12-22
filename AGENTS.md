@@ -3,7 +3,7 @@
 Memória persistente do projeto para orientar futuras sessões e alterações.
 
 ## Visão Geral
-- **Projeto:** XitterWall (`v1.2.0`) — extensão **Manifest V3** cross-browser (**Firefox/LibreWolf 128+**, **Chrome/Brave/Edge** e **Android**: Firefox Gecko Android, Chromium Android e Userscript standalone `xitterwall-android.user.js`) que filtra clickbait, ragebait e golpes no X (Twitter) com `< 1ms/tweet`, zero flicker e proteção por bolha de confiança (1º e 2º grau).
+- **Projeto:** XitterWall (`v1.2.1`) — extensão **Manifest V3** cross-browser (**Firefox/LibreWolf 128+**, **Chrome/Brave/Edge** e **Android**: Firefox Gecko Android, Chromium Android e Userscript standalone `xitterwall-android.user.js`) que filtra clickbait, ragebait e golpes no X (Twitter) com `< 1ms/tweet`, zero flicker e proteção por bolha de confiança (1º e 2º grau).
 - **Repositório:** `https://github.com/PedroOthinus/XitterWall` (branch `main`, ID Gecko: `xitterwall@pedroothinus.dev`).
 - **Stack / Ambiente:** Vanilla JS (ES2022) + HTML + CSS puros (**zero Node.js/npm/build step**). Empacotamento e automação usam **Python 3.14** (com Pillow). O navegador padrão do usuário é o **LibreWolf 162**; testes headless usam **Firefox 162**.
 
@@ -45,7 +45,9 @@ python3 scripts/generate_docs_assets.py
 
 ## Invariantes Críticas (Não Quebrar)
 1. **IndexedDB sempre na origem da extensão:** `graphCache.js` roda exclusivamente em `background/serviceWorker.js`, nunca na origem de `x.com`. O LibreWolf limpa dados de sites ao fechar; o `MAIN` world recebe um snapshot em `Map` na memória no `document_start`.
-2. **Compatibilidade Chrome SW vs Firefox Event Page:** em `src/background/serviceWorker.js`, manter `importScripts` condicional (`typeof importScripts === "function"`). No `dist/firefox/manifest.json`, `background.scripts` já carrega `core/{constants,presets,graphCache}.js` antes de `serviceWorker.js`.
+2. **Compatibilidade Chrome/Edge SW vs Firefox Event Page + Chromium Bug `#324096753`:**
+   - Em `src/background/serviceWorker.js`, manter `importScripts` condicional (`typeof importScripts === "function"`) com caminhos a partir da raiz (`"/core/..."`). No `dist/firefox/manifest.json`, `background.scripts` já carrega `core/{constants,presets,graphCache}.js` antes de `serviceWorker.js`.
+   - **Nunca** compartilhar o mesmo caminho de arquivo JS entre `content_scripts` com `"world": "MAIN"` e `"world": "ISOLATED"` no build Chromium (`dist/chrome/manifest.json`): o `package.py` isola scripts compartilhados em `isolated/...` (`isolated/core/constants.js`), contornando o Chromium Bug `#324096753` que impedia `core/constants.js` de rodar no `ISOLATED` world (quebrando `bridge.js` e `domController.js` no Edge/Chrome).
 3. **Interceptor & `lookupQueue`:**
    - Manter patch fail-open em `fetch` **e** `XMLHttpRequest` (`responseText` e `response`, respeitando `responseType: "" | "text" | "json"`).
    - Cobrir tanto `/i/api/graphql/` quanto `api.x.com/graphql/` (`/(?:\/i\/api)?\/graphql\/([^/?]+)\/([^/?#]+)/i`).

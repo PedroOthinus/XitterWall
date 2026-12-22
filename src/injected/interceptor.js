@@ -33,6 +33,23 @@
   const harvestedThrottleBuffer = [];
   let harvestFlushTimer = null;
 
+  // Evita corrida no 1º fetch quando o Service Worker MV3 ainda está acordando
+  let hasReceivedInit = false;
+  let resolveInitReady = null;
+  const initReadyPromise = new Promise((resolve) => {
+    resolveInitReady = resolve;
+  });
+
+  function markInitReady() {
+    if (!hasReceivedInit) {
+      hasReceivedInit = true;
+      if (resolveInitReady) {
+        resolveInitReady();
+        resolveInitReady = null;
+      }
+    }
+  }
+
   function postToBridge(type, payload) {
     try {
       window.postMessage(
@@ -139,7 +156,9 @@
 
   function processTimelineJson(json, operationName, requestUrl) {
     const cfg = pipeline.getConfig();
-    const surfaceEnabled = cfg.surfaces?.[operationName] !== false;
+    const surfaceKey =
+      typeof NS.getSurfaceKey === "function" ? NS.getSurfaceKey(operationName) : operationName;
+    const surfaceEnabled = cfg.surfaces?.[surfaceKey] !== false;
 
     // 1. Colheita passiva de grafo sempre ocorre (mesmo se a superfície não filtrar tweets)
     const graphUpdates = NS.harvestGraphUpdates(json, operationName, requestUrl);
@@ -190,7 +209,56 @@
       return { parsed, decision, ev: null };
     };
 
-    for (const inst of instructions) {
+    const droppedInstructionIndices = [];
+
+    for (let instIdx = 0; instIdx < instructions.length; instIdx++) {
+      const inst = instructions[instIdx];
+
+      // Caso A: tweet único (TimelinePinEntry / TimelineReplaceEntry)
+      if (inst?.entry && !Array.isArray(inst?.entries)) {
+        const pinEntry = inst.entry;
+        if (
+          !NS.isCursorEntry(pinEntry) &&
+          !NS.isFocalTweetEntry(pinEntry, focalTweetId) &&
+          pinEntry?.content?.itemContent?.tweet_results
+        ) {
+          const res = evaluateItemContent(pinEntry.content.itemContent, false);
+          if (res && res.decision.action === "hide") {
+            filteredCount += 1;
+            if (!isDebug) {
+              droppedInstructionIndices.push(instIdx);
+              modified = true;
+            }
+          }
+        }
+        continue;
+      }
+
+      // Caso B: itens adicionados a módulo (TimelineAddToModule)
+      if (Array.isArray(inst?.moduleItems) && inst.moduleItems.length > 0) {
+        const keptModuleItems = [];
+        for (const sub of inst.moduleItems) {
+          const ic = sub?.item?.itemContent;
+          if (!ic?.tweet_results || NS.isCursorEntry(sub) || NS.isFocalTweetEntry(sub, focalTweetId)) {
+            keptModuleItems.push(sub);
+            continue;
+          }
+          const res = evaluateItemContent(ic, false);
+          if (res && res.decision.action === "hide") {
+            filteredCount += 1;
+            if (!isDebug) {
+              modified = true;
+              continue;
+            }
+          }
+          keptModuleItems.push(sub);
+        }
+        if (!isDebug && keptModuleItems.length !== inst.moduleItems.length) {
+          inst.moduleItems = keptModuleItems;
+          modified = true;
+        }
+      }
+
       const entries = inst?.entries;
       if (!Array.isArray(entries) || entries.length === 0) continue;
 
@@ -267,6 +335,12 @@
       }
     }
 
+    if (!isDebug && droppedInstructionIndices.length > 0) {
+      for (let k = droppedInstructionIndices.length - 1; k >= 0; k--) {
+        instructions.splice(droppedInstructionIndices[k], 1);
+      }
+    }
+
     if (decisions.length > 0) {
       for (const ev of decisions) {
         postToBridge(PROTOCOL.TO_BRIDGE.TWEET_DECISION, ev);
@@ -336,9 +410,11 @@
           pipeline.loadTrustSnapshot(data.payload.snapshot);
         }
         if (data.payload?.viewerId) pipeline.setViewerId(data.payload.viewerId);
+        markInitReady();
         break;
       case PROTOCOL.TO_MAIN.CONFIG_UPDATE:
         if (data.payload?.config) pipeline.updateConfig(data.payload.config);
+        markInitReady();
         break;
       case PROTOCOL.TO_MAIN.TRUST_SNAPSHOT:
         if (Array.isArray(data.payload?.snapshot)) {
@@ -370,7 +446,14 @@
       try {
         const input = args[0];
         const init = args[1] || {};
-        url = typeof input === "string" ? input : input?.url || "";
+        url =
+          typeof input === "string"
+            ? input
+            : typeof input?.url === "string"
+              ? input.url
+              : typeof input?.href === "string"
+                ? input.href
+                : "";
         method = String(init.method || (typeof input !== "string" ? input?.method : "") || "GET");
         headers = init.headers || (typeof input !== "string" ? input?.headers : null);
         if (url && url.includes("/graphql/")) {
@@ -380,7 +463,7 @@
         // fail-open
       }
 
-      const response = await origFetch.apply(this, args);
+      const response = await origFetch.apply(this || window, args);
 
       try {
         const endpoint = NS.detectEndpoint(url);
@@ -399,6 +482,12 @@
 
         const cloned = response.clone();
         const rawText = await cloned.text();
+        if (!hasReceivedInit && NS.isTrackedTimelineEndpoint(endpoint.operationName)) {
+          await Promise.race([
+            initReadyPromise,
+            new Promise((r) => setTimeout(r, 250)),
+          ]);
+        }
         const result = handleGraphQLResponse(url, rawText);
 
         if (result && result.modified) {

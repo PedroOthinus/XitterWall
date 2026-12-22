@@ -872,6 +872,277 @@
   });
 
   // =========================================================================
+  // 16. Regressões Chrome/Edge MV3 (#324096753, SW real, perfis, URL fetch, 2º grau)
+  // =========================================================================
+  await test("Chromium Bug #324096753: dist/chrome injeta MAIN e ISOLATED sem colisão e sem TypeError", async () => {
+    const manifestResp = await fetch("/dist/chrome/manifest.json");
+    assert(manifestResp.ok, "dist/chrome/manifest.json deve estar disponível");
+    const manifest = await manifestResp.json();
+
+    const mainBlock = manifest.content_scripts.find((c) => c.world === "MAIN");
+    const isoBlock = manifest.content_scripts.find((c) => c.world !== "MAIN");
+    assert(Boolean(mainBlock) && Boolean(isoBlock), "Blocos MAIN e ISOLATED devem existir");
+
+    // Simula a deduplicação cross-world do Chromium (#324096753):
+    // qualquer caminho JS já injetado no MAIN seria pulado no ISOLATED!
+    const injectedPaths = new Set();
+
+    const runScriptsInFrame = async (paths, setupBeforeLoad) => {
+      const iframe = document.createElement("iframe");
+      iframe.style.position = "absolute";
+      iframe.style.left = "-9999px";
+      await new Promise((resolve, reject) => {
+        iframe.onload = resolve;
+        iframe.onerror = () => reject(new Error("Falha ao carregar blank_frame.html"));
+        iframe.src = "/tests/blank_frame.html";
+        document.body.appendChild(iframe);
+      });
+      const win = iframe.contentWindow;
+      const doc = iframe.contentDocument;
+      const errors = [];
+      win.addEventListener("error", (e) => errors.push(e.message || String(e.error || e)));
+      if (typeof setupBeforeLoad === "function") setupBeforeLoad(win, doc);
+
+      for (const rel of paths) {
+        if (injectedPaths.has(rel)) {
+          // Simula Chromium pulando script duplicado entre mundos!
+          continue;
+        }
+        injectedPaths.add(rel);
+        await new Promise((resolve, reject) => {
+          const s = doc.createElement("script");
+          s.src = `/dist/chrome/${rel}`;
+          s.onload = resolve;
+          s.onerror = () => reject(new Error(`Falha ao carregar /dist/chrome/${rel}`));
+          doc.head.appendChild(s);
+        });
+      }
+      return { iframe, win, doc, errors };
+    };
+
+    const mainRun = await runScriptsInFrame(mainBlock.js);
+    assertEqual(mainRun.errors.length, 0, `MAIN world não pode ter erros: ${mainRun.errors.join("; ")}`);
+    assert(mainRun.win.__XBF_NS__ === undefined, "MAIN world deve limpar __XBF_NS__");
+
+    const bgCalls = [];
+    const isoRun = await runScriptsInFrame(isoBlock.js, (win) => {
+      win.chrome = {
+        runtime: {
+          onMessage: { addListener() {} },
+          async sendMessage(msg) {
+            bgCalls.push(msg);
+            if (msg?.type === "XBF_BG_GET_BOOTSTRAP") {
+              return {
+                ok: true,
+                config: { enabled: true, flaggedTerms: ["white album 2", "WA2"], trustFollowing: false },
+                snapshot: [],
+                viewerId: null,
+              };
+            }
+            return { ok: true };
+          },
+        },
+      };
+    });
+
+    await wait(40);
+    assertEqual(isoRun.errors.length, 0, `ISOLATED world não pode ter erros: ${isoRun.errors.join("; ")}`);
+    assert(Boolean(isoRun.win.__XBF_NS__?.bridge), "bridge.js deve inicializar no ISOLATED world");
+    assert(Boolean(isoRun.win.__XBF_NS__?.domController), "domController.js deve inicializar no ISOLATED world");
+    assert(
+      bgCalls.some((m) => m.type === "XBF_BG_GET_BOOTSTRAP"),
+      "bridge.js deve requisitar GET_BOOTSTRAP ao background"
+    );
+
+    // Simula mensagens vindas do MAIN world -> bridge deve encaminhar para o SW
+    isoRun.win.__postFromSelf({
+      channel: NS.PROTOCOL.CHANNEL,
+      source: "main",
+      type: NS.PROTOCOL.TO_BRIDGE.GRAPH_EDGES,
+      payload: [{ userId: "808", screenName: "kevinngw808", degree: 0, following: false, checkedAt: Date.now() }],
+    });
+    isoRun.win.__postFromSelf({
+      channel: NS.PROTOCOL.CHANNEL,
+      source: "main",
+      type: NS.PROTOCOL.TO_BRIDGE.TWEET_DECISION,
+      payload: { tweetId: "88801", action: "hide", matchedRule: { raw: "WA2" } },
+    });
+    await wait(30);
+    assert(bgCalls.some((m) => m.type === "XBF_BG_GRAPH_UPSERT"), "bridge deve encaminhar GRAPH_UPSERT ao SW");
+    assert(bgCalls.some((m) => m.type === "XBF_BG_RECORD_FILTERED"), "bridge deve encaminhar RECORD_FILTERED ao SW");
+
+    mainRun.iframe.remove();
+    isoRun.iframe.remove();
+  });
+
+  await test("Chrome/Edge Service Worker real: importScripts('/core/...') + storage + IndexedDB + stats", async () => {
+    const res = await new Promise((resolve, reject) => {
+      const worker = new Worker("/tests/chrome_sw_test_worker.js");
+      const timer = setTimeout(() => {
+        worker.terminate();
+        reject(new Error("Timeout aguardando chrome_sw_test_worker.js"));
+      }, 8000);
+      worker.onmessage = (ev) => {
+        clearTimeout(timer);
+        worker.terminate();
+        resolve(ev.data);
+      };
+      worker.onerror = (err) => {
+        clearTimeout(timer);
+        worker.terminate();
+        reject(new Error(err?.message || "Erro no chrome_sw_test_worker.js"));
+      };
+    });
+    assert(res && res.ok === true, `Service Worker falhou: ${res?.error || JSON.stringify(res)}`);
+  });
+
+  await test("Interceptor: suporta fetch(new URL(...)) e cenário real do usuário (white album / WA2)", async () => {
+    const cfg = NS.createDefaultConfig();
+    cfg.enableActiveLookup = false;
+    cfg.debugMode = false;
+    cfg.trustFollowing = false;
+    cfg.flaggedTerms = ["macro", "white album", "lula", "white album 2", "WA2", "white+album", "white+album2"];
+    cfg.surfaces.UserTweets = true;
+    sendBridgeMsg(NS.PROTOCOL.TO_MAIN.CONFIG_UPDATE, { config: cfg });
+    await wait(25);
+
+    const urlObj = new URL("/i/api/graphql/urlObjQid/HomeTimeline", window.location.origin);
+    const resp = await fetch(urlObj);
+    const json = await resp.json();
+    const ids = json.data.home.home_timeline_urt.instructions[0].entries.map((e) => e.entryId);
+    assert(!ids.includes("tweet-2"), "fetch(new URL) deve remover clickbait");
+    assert(ids.includes("cursor-bottom-12345"), "fetch(new URL) deve preservar cursor");
+  });
+
+  await test("Perfis: UserTweets/Replies/Media obedecem toggle, filtram TimelinePinEntry e TimelineAddToModule", async () => {
+    const baseCfg = NS.createDefaultConfig();
+    baseCfg.enableActiveLookup = false;
+    baseCfg.debugMode = false;
+    baseCfg.flaggedTerms = ["white album", "WA2"];
+
+    // 1) Com UserTweets = false -> NENHUMA aba de perfil filtra, mas colheita passiva continua
+    baseCfg.surfaces.UserTweets = false;
+    sendBridgeMsg(NS.PROTOCOL.TO_MAIN.CONFIG_UPDATE, { config: baseCfg });
+    await wait(25);
+
+    for (const ep of ["UserTweets", "UserTweetsAndReplies", "UserMedia"]) {
+      const r = await fetch(`/i/api/graphql/profOff/${ep}`);
+      const data = await r.json();
+      const insts = data.data.user.result.timeline_v2.timeline.instructions;
+      const pinInst = insts.find((i) => i.type === "TimelinePinEntry");
+      const addInst = insts.find((i) => i.type === "TimelineAddEntries");
+      const modInst = insts.find((i) => i.type === "TimelineAddToModule");
+      assert(Boolean(pinInst), `${ep} com UserTweets=false deve manter TimelinePinEntry`);
+      assertEqual(addInst.entries.length, 3, `${ep} com UserTweets=false deve manter todas entries`);
+      assertEqual(modInst.moduleItems.length, 2, `${ep} com UserTweets=false deve manter moduleItems`);
+    }
+
+    // 2) Com UserTweets = true -> filtra TimelinePinEntry, entries e TimelineAddToModule
+    baseCfg.surfaces.UserTweets = true;
+    sendBridgeMsg(NS.PROTOCOL.TO_MAIN.CONFIG_UPDATE, { config: baseCfg });
+    await wait(25);
+
+    for (const ep of ["UserTweets", "UserTweetsAndReplies", "UserMedia"]) {
+      const r = await fetch(`/i/api/graphql/profOn/${ep}`);
+      const data = await r.json();
+      const insts = data.data.user.result.timeline_v2.timeline.instructions;
+      const pinInst = insts.find((i) => i.type === "TimelinePinEntry");
+      const addInst = insts.find((i) => i.type === "TimelineAddEntries");
+      const modInst = insts.find((i) => i.type === "TimelineAddToModule");
+      assert(!pinInst, `${ep} com UserTweets=true deve remover TimelinePinEntry com 'White Album 2'`);
+      const entryIds = addInst.entries.map((e) => e.entryId);
+      assert(!entryIds.includes("tweet-7002"), `${ep} deve remover tweet-7002 ('WA2')`);
+      assert(entryIds.includes("tweet-7003"), `${ep} deve manter tweet-7003 normal`);
+      assert(entryIds.includes("cursor-bottom-7000"), `${ep} deve preservar cursor`);
+      const modIds = modInst.moduleItems.map((m) => m.entryId);
+      assert(!modIds.includes("profile-conversation-1-tweet-7004"), `${ep} deve remover reply 'White Album' em moduleItems`);
+      assert(modIds.includes("profile-conversation-1-tweet-7005"), `${ep} deve manter reply normal em moduleItems`);
+    }
+  });
+
+  await test("Pipeline 2º grau: colheita passiva (following=false) não envenena cache de mutualCount", () => {
+    const cfg = NS.createDefaultConfig();
+    cfg.enableActiveLookup = true;
+    cfg.minMutuals = 1;
+    const pipe = NS.createPipeline(cfg);
+
+    const tl = window.__XBF_FIXTURES__.buildSampleTimeline();
+    const updates = NS.harvestGraphUpdates(tl, "HomeTimeline", "/i/api/graphql/q/HomeTimeline");
+    pipe.applyTrustUpdates(updates);
+
+    // Estranho 201 foi colhido com following=false, mas mutualCount ainda não foi consultado -> deve ser PENDING!
+    const d1 = pipe.evaluateTweet(
+      {
+        tweetId: "p2_1",
+        text: "Voce nao vai acreditar nisso!",
+        author: { userId: "201", screenName: "random_rage", following: false },
+      },
+      { canActiveLookup: true }
+    );
+    assertEqual(d1.action, "pending", "Estranho apenas colhido passivamente deve ir para pending quando lookup ativo pode rodar");
+
+    // Após FollowersYouKnow confirmar mutualCount=0, próxima avaliação deve ser hide direto do cache
+    pipe.applyTrustUpdates([{ userId: "201", degree: 0, mutualCount: 0, checkedAt: Date.now() }]);
+    const d2 = pipe.evaluateTweet(
+      {
+        tweetId: "p2_2",
+        text: "Voce nao vai acreditar nisso!",
+        author: { userId: "201", screenName: "random_rage", following: false },
+      },
+      { canActiveLookup: true }
+    );
+    assertEqual(d2.action, "hide", "Após confirmar mutualCount=0, deve ocultar imediatamente pelo cache");
+  });
+
+  await test("Interceptor cold-start: 1º fetch aguarda TO_MAIN.INIT atrasado (SW acordando)", async () => {
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "absolute";
+    iframe.style.left = "-9999px";
+    await new Promise((resolve, reject) => {
+      iframe.onload = resolve;
+      iframe.onerror = () => reject(new Error("Falha ao carregar blank_frame.html"));
+      iframe.src = "/tests/blank_frame.html";
+      document.body.appendChild(iframe);
+    });
+    const win = iframe.contentWindow;
+    const doc = iframe.contentDocument;
+
+    const manifestResp = await fetch("/dist/chrome/manifest.json");
+    const manifest = await manifestResp.json();
+    const mainBlock = manifest.content_scripts.find((c) => c.world === "MAIN");
+    for (const rel of mainBlock.js) {
+      await new Promise((resolve, reject) => {
+        const s = doc.createElement("script");
+        s.src = `/dist/chrome/${rel}`;
+        s.onload = resolve;
+        s.onerror = () => reject(new Error(`Falha ao carregar ${rel}`));
+        doc.head.appendChild(s);
+      });
+    }
+
+    // Dispara fetch ANTES de receber TO_MAIN.INIT, enviando regra custom "cachyos" 45ms depois
+    const fetchPromise = win.fetch("/i/api/graphql/coldBoot/HomeTimeline");
+    setTimeout(() => {
+      win.__postFromSelf({
+        channel: NS.PROTOCOL.CHANNEL,
+        source: "bridge",
+        type: NS.PROTOCOL.TO_MAIN.INIT,
+        payload: {
+          config: { enabled: true, debugMode: false, enableActiveLookup: false, flaggedTerms: ["cachyos"] },
+          snapshot: [],
+        },
+      });
+    }, 45);
+
+    const resp = await fetchPromise;
+    const json = await resp.json();
+    const ids = json.data.home.home_timeline_urt.instructions[0].entries.map((e) => e.entryId);
+    assert(!ids.includes("tweet-1"), "1º fetch cold-start deveria aguardar INIT e ocultar tweet-1 com regra 'cachyos'");
+    assert(ids.includes("cursor-bottom-12345"), "Cursor deve ser preservado");
+    iframe.remove();
+  });
+
+  // =========================================================================
   // Finalização e envio para o runner Python
   // =========================================================================
   const passed = results.filter((r) => r.ok).length;

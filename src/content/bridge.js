@@ -62,7 +62,7 @@
       pushBootstrapToMain();
       return;
     }
-    const retryDelays = [200, 600, 1500];
+    const retryDelays = [150, 400, 1000, 2500, 5000];
     if (!bootstrapData && attempt < retryDelays.length && !bootstrapTimer) {
       bootstrapTimer = setTimeout(() => {
         bootstrapTimer = null;
@@ -83,15 +83,7 @@
         if (bootstrapData) {
           pushBootstrapToMain();
         } else {
-          if (typeof document !== "undefined" && document.addEventListener) {
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && !bootstrapData) {
-        loadBootstrap(0);
-      }
-    });
-  }
-
-  loadBootstrap(0);
+          loadBootstrap(0);
         }
         break;
       case PROTOCOL.TO_BRIDGE.TWEET_DECISION:

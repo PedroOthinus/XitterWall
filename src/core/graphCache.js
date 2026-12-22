@@ -87,7 +87,7 @@
       const base = prev || {
         userId: String(patch.userId),
         degree: 0,
-        mutualCount: 0,
+        mutualCount: null,
         following: undefined,
         followedBy: undefined,
         screenName: "",
@@ -102,7 +102,7 @@
         if (patch.following) {
           next.degree = 1;
         } else if (base.degree === 1) {
-          next.degree = next.mutualCount > 0 ? 2 : 0;
+          next.degree = typeof next.mutualCount === "number" && next.mutualCount > 0 ? 2 : 0;
         }
       }
 
@@ -257,7 +257,9 @@
             if (!isExpired) {
               total += 1;
               if (rec.degree === 1) degree1 += 1;
-              else if (rec.degree === 2 || rec.mutualCount > 0) degree2 += 1;
+              else if (rec.degree === 2 || (typeof rec.mutualCount === "number" && rec.mutualCount > 0)) {
+                degree2 += 1;
+              }
             }
             cursor.continue();
           };

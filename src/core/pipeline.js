@@ -45,7 +45,7 @@
         if (!item || !item.userId) continue;
         trustCache.set(String(item.userId), {
           degree: item.degree ?? 0,
-          mutualCount: item.mutualCount ?? 0,
+          mutualCount: typeof item.mutualCount === "number" ? item.mutualCount : null,
           following: item.following,
           followedBy: item.followedBy,
           checkedAt: item.checkedAt ?? 0,
@@ -61,7 +61,7 @@
         const key = String(u.userId);
         const prev = trustCache.get(key) || {
           degree: 0,
-          mutualCount: 0,
+          mutualCount: null,
           checkedAt: 0,
           screenName: "",
         };
@@ -70,7 +70,9 @@
         if (typeof u.following === "boolean") {
           next.following = u.following;
           if (u.following) next.degree = 1;
-          else if (prev.degree === 1) next.degree = next.mutualCount > 0 ? 2 : 0;
+          else if (prev.degree === 1) {
+            next.degree = typeof next.mutualCount === "number" && next.mutualCount > 0 ? 2 : 0;
+          }
         }
         if (typeof u.followedBy === "boolean") next.followedBy = u.followedBy;
         if (typeof u.mutualCount === "number") {
